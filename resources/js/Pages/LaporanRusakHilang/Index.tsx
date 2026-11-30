@@ -30,16 +30,19 @@ const sebaranColumns: SummaryColumn<SebaranRow>[] = [
     { key: 'nilai_buku', label: 'Nilai Buku Terdampak', align: 'right', render: (r) => rupiah(r.nilai_buku) },
 ];
 
-const berjalanColumns: SummaryColumn<MasihBerjalan>[] = [
+const buildBerjalanColumns = (canViewIncident: boolean): SummaryColumn<MasihBerjalan>[] => [
     {
         key: 'nomor',
         label: 'Nomor Laporan',
         isRowHeader: true,
-        render: (m) => (
-            <Link href={m.url} className="font-medium tabular-nums text-blue-700 hover:underline">
-                {m.nomor}
-            </Link>
-        ),
+        render: (m) =>
+            canViewIncident ? (
+                <Link href={m.url} className="font-medium tabular-nums text-blue-700 hover:underline">
+                    {m.nomor}
+                </Link>
+            ) : (
+                <span className="font-medium tabular-nums text-slate-900">{m.nomor}</span>
+            ),
     },
     { key: 'kondisi', label: 'Kondisi', render: (m) => m.kondisi_label },
     { key: 'aset', label: 'Aset', render: (m) => m.nama_aset ?? '—' },
@@ -52,6 +55,7 @@ const berjalanColumns: SummaryColumn<MasihBerjalan>[] = [
 
 export default function Index(props: PageProps & LaporanRusakHilangData) {
     const {
+        auth,
         filters,
         sort,
         ringkasan,
@@ -67,6 +71,8 @@ export default function Index(props: PageProps & LaporanRusakHilangData) {
         kondisiOptions,
         statusOptions,
     } = props;
+    const canViewIncident = auth.user?.permissions?.includes('laporan-insiden.view') ?? false;
+    const berjalanColumns = buildBerjalanColumns(canViewIncident);
     const { form, set, dirty, visit, sortBy, apply, downloadUrl } = useLaporanFilters('laporan-rusak-hilang.index', 'laporan-rusak-hilang.download', filters, sort, reports.per_page);
     const [open, setOpen] = useState<number | null>(null);
 

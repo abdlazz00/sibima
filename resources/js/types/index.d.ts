@@ -167,6 +167,7 @@ export interface ApprovalRequestSummary {
 
 export interface BeritaAcaraPenerimaan {
     id: number;
+    unit_id?: number;
     no_berita_acara: string;
     tanggal_penerimaan: string;
     sumber_perolehan: string | null;

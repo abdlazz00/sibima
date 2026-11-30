@@ -69,7 +69,8 @@ export default function AssetSelectModal({
                 a.kode_barang?.toLowerCase().includes(q) ||
                 String(a.nomor_register).includes(q) ||
                 a.merk_type?.toLowerCase().includes(q) ||
-                a.holder?.toLowerCase().includes(q),
+                a.holder?.toLowerCase().includes(q) ||
+                a.unit_name?.toLowerCase().includes(q),
         );
     }, [assets, search]);
 
@@ -179,6 +180,7 @@ export default function AssetSelectModal({
                                                 ) : (
                                                     <span className="italic text-slate-400">Inventaris Unit</span>
                                                 )}
+                                                {asset.unit_name && <span className="block text-[11px] text-slate-500">{asset.unit_name}</span>}
                                             </Table.Cell>
                                         </Table.Row>
                                     )}

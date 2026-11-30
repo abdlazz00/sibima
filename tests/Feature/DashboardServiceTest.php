@@ -139,19 +139,19 @@ it('lists the five newest submitted transactions in scope with a status label an
     dashMutation($this, 'M-CAN', $this->kec, $this->kelA, 'cancelled', 11);
 
     $adminA = $this->service->for(userWithRole('admin_kelurahan', $this->kelA))['transaksi'];
-    expect(collect($adminA)->pluck('nomor')->all())->toBe(['M-A', 'BA-A', 'M-REJ', 'M-CAN'])
-        ->and(collect($adminA)->pluck('status')->all())->toBe(['berjalan', 'selesai', 'ditolak', 'dibatalkan'])
+    expect(collect($adminA)->pluck('nomor')->all())->toBe(['M-A', 'M-REJ', 'M-CAN'])
+        ->and(collect($adminA)->pluck('status')->all())->toBe(['berjalan', 'ditolak', 'dibatalkan'])
         ->and($adminA[0])->toBe([
             'jenis' => 'mutasi', 'nomor' => 'M-A', 'ringkasan' => $this->kec->name.' → Kelurahan A',
             'tanggal' => '2026-10-01', 'status' => 'berjalan', 'url' => route('asset-mutations.show', $mutA),
-        ])
-        ->and($adminA[1])->toBe([
-            'jenis' => 'penerimaan', 'nomor' => 'BA-A', 'ringkasan' => 'Kelurahan A',
-            'tanggal' => '2026-10-02', 'status' => 'selesai', 'url' => route('penerimaan-aset.show', $baA),
         ]);
 
     $camat = $this->service->for(userWithRole('camat', $this->kec))['transaksi'];
-    expect(collect($camat)->pluck('nomor')->all())->toBe(['M-A', 'BA-A', 'M-B', 'BA-B', 'M-REJ', 'M-CAN']);
+    expect(collect($camat)->pluck('nomor')->all())->toBe(['M-A', 'BA-A', 'M-B', 'BA-B', 'M-REJ', 'M-CAN'])
+        ->and($camat[1])->toBe([
+            'jenis' => 'penerimaan', 'nomor' => 'BA-A', 'ringkasan' => 'Kelurahan A',
+            'tanggal' => '2026-10-02', 'status' => 'selesai', 'url' => route('penerimaan-aset.show', $baA),
+        ]);
 
     $kasubag = $this->service->for(userWithRole('kasubag'))['transaksi'];
     expect($kasubag)->toHaveCount(7)
@@ -247,4 +247,27 @@ it('includes asset reports and asset requests in recent transactions', function 
             'status' => 'selesai',
             'url' => route('asset-requests.show', $req),
         ]);
+});
+
+it('omits transaction types from dashboard recent transactions when the user lacks view permissions', function () {
+    $report = AssetReport::create([
+        'nomor_laporan' => 'REP-HIDDEN',
+        'asset_id' => $this->kursiA->id,
+        'unit_id' => $this->kelA->id,
+        'jenis' => 'rusak',
+        'kondisi_baru' => 'rusak_berat',
+        'tanggal_kejadian' => '2026-10-01',
+        'kronologi' => 'Rusak',
+        'status' => 'pending',
+        'created_by' => userWithRole('admin_kelurahan', $this->kelA)->id,
+    ]);
+
+    $onlyDashboard = Role::create(['name' => 'hanya_dashboard', 'guard_name' => 'web', 'unit_scope' => 'all']);
+    $onlyDashboard->givePermissionTo('dashboard.view');
+    $user = userWithRole('hanya_dashboard', $this->kelA);
+
+    $transaksi = $this->service->for($user)['transaksi'];
+
+    expect($transaksi)->toBe([])
+        ->and($report->exists)->toBeTrue();
 });

@@ -173,6 +173,18 @@ class ApprovalWorkflowService
         return $user->can('persetujuan.reassign') && $request->status === ApprovalStatus::Pending;
     }
 
+    /** Apakah user terlibat dalam alur persetujuan dokumen ini (approver aktif, pengalih, atau pernah bertindak). */
+    public function canInspect(User $user, ?ApprovalRequest $request): bool
+    {
+        if ($request === null) {
+            return false;
+        }
+
+        return $this->canAct($user, $request)
+            || $this->canReassign($user, $request)
+            || $request->actions()->where('user_id', $user->id)->exists();
+    }
+
     public function reassign(ApprovalRequest $request, User $by, User $to, string $note, ?int $expectedStep = null): void
     {
         if (! $this->canReassign($by, $request)) {
@@ -281,11 +293,11 @@ class ApprovalWorkflowService
         $this->approversFor($step, $request->approvable)
             ->reject(fn (User $u) => $u->id === $request->created_by)
             ->each(
-            fn (User $user) => $user->notify(new ApprovalStepNotification(
-                $request,
-                "Menunggu persetujuan Anda: {$request->definition->name}",
-            ))
-        );
+                fn (User $user) => $user->notify(new ApprovalStepNotification(
+                    $request,
+                    "Menunggu persetujuan Anda: {$request->definition->name}",
+                ))
+            );
     }
 
     private function notifySubmitter(ApprovalRequest $request, string $message): void

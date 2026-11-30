@@ -188,9 +188,143 @@ test('user dengan izin penerimaan.create dapat melihat draft penerimaan di unitn
     $response->assertInertia(fn (Assert $page) => $page->has('items.data', 1));
 });
 
-it('lets a kasubag placed in the kecamatan open the create form but not one without a unit', function () {
-    $withUnit = userWithRole('kasubag', $this->kec);
+it('lets super-admin and all-scope users without a unit create, edit, and delete penerimaan by choosing a unit', function () {
+    $superAdmin = userWithRole('super-admin');
 
-    $this->actingAs($withUnit)->get(route('penerimaan-aset.create'))->assertOk();
-    $this->actingAs($this->kasubag)->get(route('penerimaan-aset.create'))->assertForbidden();
+    $this->actingAs($superAdmin)
+        ->get(route('penerimaan-aset.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Penerimaan/Create')
+            ->where('defaultUnitId', null)
+            ->has('units', 1)
+        );
+
+    $payload = [
+        'no_berita_acara' => 'BA/SA/001',
+        'tanggal_penerimaan' => '2026-10-12',
+        'no_kontrak_spk' => 'SPK/SA/001',
+        'status' => 'draft',
+        'items' => [[
+            'nama_aset' => 'Scanner',
+            'category_id' => $this->category->id,
+            'jumlah_unit' => 1,
+            'nilai_perolehan' => 1500000,
+            'nilai_per_unit' => 1500000,
+            'kondisi_awal' => 'baik',
+        ]],
+    ];
+
+    // Without unit_id, a unitless user gets a clear validation error.
+    $this->actingAs($superAdmin)
+        ->from(route('penerimaan-aset.create'))
+        ->post(route('penerimaan-aset.store'), $payload)
+        ->assertSessionHasErrors('unit_id');
+
+    // With unit_id, super-admin can save draft, view it, see it in index, edit it, and delete it.
+    $this->actingAs($superAdmin)
+        ->post(route('penerimaan-aset.store'), $payload + ['unit_id' => $this->kec->id])
+        ->assertRedirect();
+
+    $draft = BeritaAcaraPenerimaan::where('no_berita_acara', 'BA/SA/001')->firstOrFail();
+    expect($draft->unit_id)->toBe($this->kec->id)
+        ->and($draft->created_by)->toBe($superAdmin->id);
+
+    $this->actingAs($superAdmin)->get(route('penerimaan-aset.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('can.create', true)
+            ->where('items.data', fn ($data) => collect($data)->pluck('id')->contains($draft->id))
+        );
+
+    $this->actingAs($superAdmin)->get(route('penerimaan-aset.show', $draft))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.edit', true)->where('can.delete', true));
+
+    $this->actingAs($superAdmin)->get(route('penerimaan-aset.edit', $draft))->assertOk();
+    $this->actingAs($superAdmin)->delete(route('penerimaan-aset.destroy', $draft))->assertRedirect(route('penerimaan-aset.index'));
+    expect(BeritaAcaraPenerimaan::whereKey($draft->id)->exists())->toBeFalse();
+});
+
+it('forbids unitless own-scope users from creating and rejects out-of-scope unit_id tampering', function () {
+    $role = Role::create(['name' => 'operator_tanpa_unit', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $role->givePermissionTo('penerimaan.create');
+    $unitlessOwn = userWithRole('operator_tanpa_unit');
+
+    $this->actingAs($unitlessOwn)->get(route('penerimaan-aset.create'))->assertForbidden();
+
+    $otherUnit = makeKecamatan('Kecamatan Asing');
+    $this->actingAs($this->admin)
+        ->from(route('penerimaan-aset.create'))
+        ->post(route('penerimaan-aset.store'), [
+            'unit_id' => $otherUnit->id,
+            'no_berita_acara' => 'BA/TAMPER/001',
+            'tanggal_penerimaan' => '2026-10-12',
+            'no_kontrak_spk' => 'SPK/T/001',
+            'status' => 'draft',
+            'items' => [[
+                'nama_aset' => 'Meja',
+                'category_id' => $this->category->id,
+                'jumlah_unit' => 1,
+                'nilai_per_unit' => 500000,
+                'kondisi_awal' => 'baik',
+            ]],
+        ])
+        ->assertSessionHasErrors('unit_id');
+});
+
+it('aligns granular draft visibility across index and show for create, update, and delete permissions', function () {
+    $createOnlyRole = Role::create(['name' => 'ba_create_only', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $createOnlyRole->givePermissionTo(['penerimaan.view', 'penerimaan.create']);
+    $creator = userWithRole('ba_create_only', $this->kec);
+
+    $deleteOnlyRole = Role::create(['name' => 'ba_delete_only', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $deleteOnlyRole->givePermissionTo(['penerimaan.view', 'penerimaan.delete']);
+    $deleter = userWithRole('ba_delete_only', $this->kec);
+
+    $this->actingAs($creator)->post(route('penerimaan-aset.store'), [
+        'no_berita_acara' => 'BA/GRAN/001',
+        'tanggal_penerimaan' => '2026-10-12',
+        'no_kontrak_spk' => 'SPK/G/001',
+        'status' => 'draft',
+        'items' => [[
+            'nama_aset' => 'Kursi',
+            'category_id' => $this->category->id,
+            'jumlah_unit' => 1,
+            'nilai_per_unit' => 300000,
+            'kondisi_awal' => 'baik',
+        ]],
+    ])->assertRedirect();
+
+    $draft = BeritaAcaraPenerimaan::where('no_berita_acara', 'BA/GRAN/001')->firstOrFail();
+
+    // Creator without penerimaan.update can view the draft they just created, but cannot edit or delete it.
+    $this->actingAs($creator)->get(route('penerimaan-aset.show', $draft))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.edit', false)->where('can.delete', false));
+
+    // Peer with penerimaan.view + penerimaan.delete (no create/update) sees the draft in index and can open show to delete it.
+    $this->actingAs($deleter)->get(route('penerimaan-aset.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('items.data', fn ($d) => collect($d)->pluck('id')->contains($draft->id)));
+
+    $this->actingAs($deleter)->get(route('penerimaan-aset.show', $draft))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.edit', false)->where('can.delete', true));
+});
+
+it('forbids viewing a submitted penerimaan detail when penerimaan.view is revoked', function () {
+    $ba = BeritaAcaraPenerimaan::create([
+        'no_berita_acara' => 'BA/REV/001',
+        'tanggal_penerimaan' => '2026-10-12',
+        'no_kontrak_spk' => 'SPK/REV/001',
+        'unit_id' => $this->kec->id,
+        'created_by' => $this->admin->id,
+        'status' => BeritaAcaraStatus::Submitted,
+    ]);
+
+    $noViewRole = Role::create(['name' => 'tanpa_view_ba', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $noViewRole->givePermissionTo('dashboard.view');
+    $user = userWithRole('tanpa_view_ba', $this->kec);
+
+    $this->actingAs($user)->get(route('penerimaan-aset.show', $ba))->assertForbidden();
 });

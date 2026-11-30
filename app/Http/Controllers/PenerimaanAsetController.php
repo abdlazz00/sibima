@@ -9,6 +9,8 @@ use App\Http\Requests\UpdateBeritaAcaraRequest;
 use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\BeritaAcaraPenerimaan;
+use App\Models\Unit;
+use App\Models\User;
 use App\Services\ApprovalWorkflowService;
 use App\Support\ListSort;
 use App\Support\PerPage;
@@ -40,8 +42,16 @@ class PenerimaanAsetController extends Controller
             ->when($user->accessibleUnitIds() !== null, fn (Builder $q) => $q->whereIn('unit_id', $user->accessibleUnitIds()))
             ->where(function (Builder $q) use ($user) {
                 $q->where('status', '!=', BeritaAcaraStatus::Draft);
-                if ($user->can('penerimaan.create') && $user->unit_id !== null) {
-                    $q->orWhere(fn (Builder $d) => $d->where('status', BeritaAcaraStatus::Draft)->where('unit_id', $user->unit_id));
+                if ($user->hasAnyPermission(['penerimaan.create', 'penerimaan.update', 'penerimaan.delete'])) {
+                    $q->orWhere(function (Builder $d) use ($user) {
+                        $d->where('status', BeritaAcaraStatus::Draft)
+                            ->where(function (Builder $owner) use ($user) {
+                                $owner->where('created_by', $user->id);
+                                if ($user->unit_id !== null) {
+                                    $owner->orWhere('unit_id', $user->unit_id);
+                                }
+                            });
+                    });
                 }
             })
             ->when($request->search, fn (Builder $q, $search) => $q->where(fn (Builder $q2) => $q2
@@ -63,22 +73,23 @@ class PenerimaanAsetController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         Gate::authorize('create', BeritaAcaraPenerimaan::class);
 
-        return Inertia::render('Penerimaan/Create', $this->formOptions());
+        return Inertia::render('Penerimaan/Create', $this->formOptions($request->user()));
     }
 
     public function store(StoreBeritaAcaraRequest $request): RedirectResponse
     {
         $data = $request->validated();
         $user = $request->user();
+        $unitId = isset($data['unit_id']) ? (int) $data['unit_id'] : $user->unit_id;
 
-        $ba = DB::transaction(function () use ($data, $user, $request) {
+        $ba = DB::transaction(function () use ($data, $user, $request, $unitId) {
             $ba = BeritaAcaraPenerimaan::create([
                 ...$this->headerFields($data),
-                'unit_id' => $user->unit_id,
+                'unit_id' => $unitId,
                 'created_by' => $user->id,
             ]);
 
@@ -94,12 +105,12 @@ class PenerimaanAsetController extends Controller
                 : 'Draft berhasil disimpan.');
     }
 
-    public function edit(BeritaAcaraPenerimaan $beritaAcara): Response
+    public function edit(Request $request, BeritaAcaraPenerimaan $beritaAcara): Response
     {
         Gate::authorize('update', $beritaAcara);
 
         return Inertia::render('Penerimaan/Edit', [
-            ...$this->formOptions(),
+            ...$this->formOptions($request->user()),
             'beritaAcara' => $beritaAcara->load(['items', 'photos']),
         ]);
     }
@@ -109,7 +120,13 @@ class PenerimaanAsetController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($data, $request, $beritaAcara) {
-            $beritaAcara->update($this->headerFields($data));
+            $header = $this->headerFields($data);
+
+            if (isset($data['unit_id'])) {
+                $header['unit_id'] = (int) $data['unit_id'];
+            }
+
+            $beritaAcara->update($header);
             $beritaAcara->items()->delete();
 
             $this->removeDocuments($beritaAcara, $data['hapus_dokumen'] ?? []);
@@ -164,7 +181,7 @@ class PenerimaanAsetController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function formOptions(): array
+    private function formOptions(User $user): array
     {
         $existingAssetNames = Asset::query()
             ->select('category_id', 'nama_aset')
@@ -175,10 +192,19 @@ class PenerimaanAsetController extends Controller
             ->map(fn ($group) => $group->pluck('nama_aset')->values()->all())
             ->all();
 
+        $accessibleUnitIds = $user->accessibleUnitIds();
+        $units = Unit::query()
+            ->when($accessibleUnitIds !== null, fn (Builder $q) => $q->whereIn('id', $accessibleUnitIds))
+            ->orderBy('type')
+            ->orderBy('name')
+            ->get(['id', 'name', 'type']);
+
         return [
             'categories' => AssetCategory::whereNotNull('parent_id')->orderBy('name')->get(['id', 'name']),
             'kondisiOptions' => Kondisi::options(),
             'existingAssetNames' => $existingAssetNames,
+            'units' => $units,
+            'defaultUnitId' => $user->unit_id,
         ];
     }
 

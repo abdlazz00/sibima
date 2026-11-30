@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Asset;
 use App\Models\AssetReport;
 use App\Models\User;
+use App\Services\ApprovalWorkflowService;
 
 class AssetReportPolicy
 {
@@ -15,15 +16,29 @@ class AssetReportPolicy
 
     public function view(User $user, AssetReport $report): bool
     {
-        return $user->canAccessUnit($report->unit);
+        if ($user->can('laporan-insiden.view') && $user->canAccessUnit($report->unit)) {
+            return true;
+        }
+
+        if ($report->created_by === $user->id && $user->can('laporan-insiden.create')) {
+            return true;
+        }
+
+        return app(ApprovalWorkflowService::class)->canInspect($user, $report->approvalRequest);
     }
 
     public function create(User $user, ?Asset $asset = null): bool
     {
-        if (! $user->can('laporan-insiden.create') || $user->unit_id === null) {
+        if (! $user->can('laporan-insiden.create')) {
             return false;
         }
 
-        return $asset === null || $user->canAccessUnit($asset->unit);
+        if ($asset !== null) {
+            return $user->canAccessUnit($asset->unit);
+        }
+
+        $unitIds = $user->accessibleUnitIds();
+
+        return $unitIds === null || $unitIds !== [];
     }
 }

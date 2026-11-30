@@ -46,15 +46,21 @@ it('lets an admin file a rusak report for an asset in their unit', function () {
     expect($report->unit_id)->toBe($this->kelA->id)->and($report->photos)->toHaveCount(1);
 });
 
-it('refuses other units and non-admin roles with 403', function () {
+it('refuses other units and roles without laporan-insiden.create with 403', function () {
     $payload = reportPayload(['asset_id' => $this->assetKelA->id]);
 
     $this->actingAs($this->adminKelB)->post(route('asset-reports.store'), $payload)->assertForbidden();
     $this->actingAs($this->adminKec)->post(route('asset-reports.store'), $payload)->assertForbidden();
-    foreach (['camat', 'lurahA', 'kasubag'] as $who) {
+    foreach (['camat', 'lurahA'] as $who) {
         $this->actingAs($this->$who)->post(route('asset-reports.store'), $payload)->assertForbidden();
         $this->actingAs($this->$who)->get(route('asset-reports.create'))->assertForbidden();
     }
+
+    $unitlessRole = Role::create(['name' => 'pelapor_tanpa_unit', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $unitlessRole->givePermissionTo('laporan-insiden.create');
+    $unitlessOwn = userWithRole('pelapor_tanpa_unit');
+    $this->actingAs($unitlessOwn)->get(route('asset-reports.create'))->assertForbidden();
+
     expect(AssetReport::count())->toBe(0);
 });
 
@@ -153,3 +159,51 @@ it('passes nomor_register in assets prop to create view', function () {
         );
 });
 
+it('lets super-admin and all-scope roles list assets across all units and file reports', function () {
+    $superAdmin = userWithRole('super-admin');
+
+    foreach ([$superAdmin, $this->kasubag] as $actor) {
+        $this->actingAs($actor)
+            ->get(route('asset-reports.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('AssetReports/Create')
+                ->where('assets', fn ($assets) => collect($assets)->pluck('id')->sort()->values()->all() === collect([$this->assetKec->id, $this->assetKelA->id])->sort()->values()->all())
+                ->where('assets.0.unit_name', fn ($name) => is_string($name) && $name !== '')
+            );
+    }
+
+    $response = $this->actingAs($superAdmin)
+        ->post(route('asset-reports.store'), reportPayload(['asset_id' => $this->assetKelA->id]));
+
+    $report = AssetReport::firstOrFail();
+    $response->assertRedirect(route('asset-reports.show', $report));
+    expect($report->unit_id)->toBe($this->kelA->id)
+        ->and($report->created_by)->toBe($superAdmin->id);
+});
+
+it('enforces laporan-insiden.view on detail page and exposes can.viewAsset based on aset.view', function () {
+    $report = AssetReport::factory()->create([
+        'asset_id' => $this->assetKelA->id,
+        'unit_id' => $this->kelA->id,
+        'created_by' => $this->adminKelA->id,
+    ]);
+
+    $noViewRole = Role::create(['name' => 'tanpa_view_insiden', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $noViewRole->givePermissionTo('dashboard.view');
+    $noViewUser = userWithRole('tanpa_view_insiden', $this->kelA);
+
+    $this->actingAs($noViewUser)->get(route('asset-reports.show', $report))->assertForbidden();
+
+    $incidentOnlyRole = Role::create(['name' => 'hanya_view_insiden', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $incidentOnlyRole->givePermissionTo('laporan-insiden.view');
+    $incidentOnlyUser = userWithRole('hanya_view_insiden', $this->kelA);
+
+    $this->actingAs($incidentOnlyUser)->get(route('asset-reports.show', $report))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.viewAsset', false));
+
+    $this->actingAs($this->adminKelA)->get(route('asset-reports.show', $report))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('can.viewAsset', true));
+});

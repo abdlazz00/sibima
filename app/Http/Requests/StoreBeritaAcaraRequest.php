@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\Kondisi;
 use App\Models\AssetCategory;
 use App\Models\BeritaAcaraPenerimaan;
+use App\Models\Unit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -19,6 +20,7 @@ class StoreBeritaAcaraRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'unit_id' => $this->unitIdRule($this->user()?->unit_id === null),
             'no_berita_acara' => ['required', 'string', 'max:100', Rule::unique('berita_acara_penerimaans', 'no_berita_acara')],
             'tanggal_penerimaan' => ['required', 'date'],
             'sumber_perolehan' => ['nullable', 'string', 'max:255'],
@@ -59,8 +61,30 @@ class StoreBeritaAcaraRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'unit_id.required' => 'Unit kerja penerima wajib dipilih.',
             'no_berita_acara.unique' => 'Nomor Berita Acara ini sudah dipakai.',
             'items.required' => 'Tambahkan minimal satu barang yang diterima.',
+        ];
+    }
+
+    /** @return list<mixed> */
+    protected function unitIdRule(bool $required): array
+    {
+        return [
+            $required ? 'required' : 'nullable',
+            'integer',
+            Rule::exists('units', 'id'),
+            function (string $attribute, mixed $value, \Closure $fail) {
+                if ($value === null || $value === '') {
+                    return;
+                }
+
+                $unit = Unit::find($value);
+
+                if ($unit !== null && ! $this->user()->canAccessUnit($unit)) {
+                    $fail('Anda tidak memiliki akses untuk unit kerja tersebut.');
+                }
+            },
         ];
     }
 }
