@@ -111,6 +111,7 @@ export default function Show({ beritaAcara, can, reassignCandidates }: ShowProps
                             {(
                                 [
                                     ['No. Berita Acara', beritaAcara.no_berita_acara],
+                                    ['Unit Kerja', beritaAcara.unit?.name ?? '—'],
                                     ['Tanggal Pengajuan', new Date(beritaAcara.tanggal_penerimaan).toLocaleDateString('id-ID')],
                                     ['Sumber Perolehan', beritaAcara.sumber_perolehan ?? '—'],
                                     ['No. Kontrak/SPK', beritaAcara.no_kontrak_spk],

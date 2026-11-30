@@ -22,6 +22,7 @@ interface ReportableAsset {
     merk_type: string | null;
     kondisi: string;
     holder: string | null;
+    unit_name?: string | null;
 }
 
 interface CreateProps extends PageProps {
@@ -50,6 +51,7 @@ export default function Create({ assets, kondisiOptions }: CreateProps) {
             merk_type: a.merk_type,
             kondisi: a.kondisi,
             holder: a.holder,
+            unit_name: a.unit_name,
         }));
     }, [assets]);
 
@@ -77,7 +79,7 @@ export default function Create({ assets, kondisiOptions }: CreateProps) {
                         <Label isRequired>Aset yang Dilaporkan</Label>
                         {assets.length === 0 ? (
                             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
-                                Tidak ada aset yang dapat dilaporkan di unit Anda.
+                                Tidak ada aset yang dapat dilaporkan.
                             </div>
                         ) : !asset ? (
                             <div className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
@@ -100,7 +102,10 @@ export default function Create({ assets, kondisiOptions }: CreateProps) {
                                             </Badge>
                                         </div>
                                         <h3 className="mt-1 text-base font-bold text-slate-900">{asset.nama_aset}</h3>
-                                        <p className="text-xs text-slate-500">{asset.merk_type || '—'}</p>
+                                        <p className="text-xs text-slate-500">
+                                            {asset.merk_type || '—'}
+                                            {asset.unit_name ? ` · ${asset.unit_name}` : ''}
+                                        </p>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-4">
                                         <div className="text-left sm:text-right">

@@ -15,6 +15,8 @@ export interface PenerimaanFormProps extends PageProps {
     kondisiOptions: { value: string; label: string }[];
     beritaAcara?: BeritaAcaraPenerimaan;
     existingAssetNames?: Record<number, string[]>;
+    units?: { id: number; name: string; type: 'kecamatan' | 'kelurahan' }[];
+    defaultUnitId?: number | null;
 }
 
 interface ItemForm {
@@ -37,10 +39,19 @@ const EMPTY_ITEM: ItemForm = {
 
 const rupiahHint = (value: string) => (value === '' || Number.isNaN(Number(value)) ? undefined : rupiah(Number(value)));
 
-export default function PenerimaanForm({ categories, kondisiOptions, beritaAcara, existingAssetNames = {} }: PenerimaanFormProps) {
+export default function PenerimaanForm({
+    categories,
+    kondisiOptions,
+    beritaAcara,
+    existingAssetNames = {},
+    units = [],
+    defaultUnitId = null,
+}: PenerimaanFormProps) {
     const isEdit = beritaAcara !== undefined;
+    const showUnitSelect = units.length > 1 || defaultUnitId === null;
     const fileInputRef = useRef<HTMLInputElement>(null);
     const form = useForm({
+        unit_id: beritaAcara?.unit_id ? String(beritaAcara.unit_id) : defaultUnitId ? String(defaultUnitId) : '',
         no_berita_acara: beritaAcara?.no_berita_acara ?? '',
         tanggal_penerimaan: beritaAcara?.tanggal_penerimaan?.slice(0, 10) ?? '',
         sumber_perolehan: beritaAcara?.sumber_perolehan ?? '',
@@ -98,6 +109,20 @@ export default function PenerimaanForm({ categories, kondisiOptions, beritaAcara
                     <div className="space-y-8 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
                         <section className="space-y-4">
                             <h2 className="text-base font-semibold text-slate-900">1. Informasi Berita Acara</h2>
+                            {showUnitSelect && (
+                                <Select
+                                    label="Unit Kerja Penerima"
+                                    isRequired
+                                    placeholder="Pilih unit kerja..."
+                                    items={units.map((u) => ({ id: String(u.id), label: u.name }))}
+                                    selectedKey={form.data.unit_id || null}
+                                    onSelectionChange={(key) => form.setData('unit_id', String(key))}
+                                    isInvalid={Boolean(errors.unit_id)}
+                                    hint={errors.unit_id}
+                                >
+                                    {(opt) => <Select.Item id={opt.id} label={opt.label} />}
+                                </Select>
+                            )}
                             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                                 <Input
                                     label="No. Berita Acara"

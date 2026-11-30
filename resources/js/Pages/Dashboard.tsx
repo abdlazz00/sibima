@@ -74,7 +74,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
 
     const role = auth.user?.roles?.[0] ?? '';
     const permissions = auth.user?.permissions ?? [];
-    const isApprover = permissions.includes('persetujuan.act');
+    const hasApprovalInbox = permissions.includes('persetujuan.view') && permissions.includes('persetujuan.act');
     const total = d.totals.jumlah_aset;
     const baik = d.per_kondisi.baik;
     const bermasalah = d.per_kondisi.rusak_ringan + d.per_kondisi.rusak_berat + d.per_kondisi.hilang;
@@ -96,13 +96,16 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
         permohonan: d.transaksi.filter((t) => t.jenis === 'permohonan').length,
     };
 
-    const tabs: { key: TabKey; label: string }[] = [
-        { key: 'semua', label: 'Semua' },
-        { key: 'penerimaan', label: 'Penerimaan' },
-        { key: 'mutasi', label: 'Mutasi' },
-        { key: 'rusak_hilang', label: 'Rusak & Hilang' },
-        { key: 'permohonan', label: 'Permohonan' },
+    const moduleTabs: { key: Exclude<TabKey, 'semua'>; label: string; permission: string }[] = [
+        { key: 'penerimaan', label: 'Penerimaan', permission: 'penerimaan.view' },
+        { key: 'mutasi', label: 'Mutasi', permission: 'mutasi.view' },
+        { key: 'rusak_hilang', label: 'Rusak & Hilang', permission: 'laporan-insiden.view' },
+        { key: 'permohonan', label: 'Permohonan', permission: 'permohonan.view' },
     ];
+
+    const visibleModuleTabs = moduleTabs.filter((t) => permissions.includes(t.permission));
+    const tabs: { key: TabKey; label: string }[] =
+        visibleModuleTabs.length > 0 ? [{ key: 'semua', label: 'Semua' }, ...visibleModuleTabs] : [];
 
     const filteredTransaksi = activeTab === 'semua' ? d.transaksi : d.transaksi.filter((t) => t.jenis === activeTab);
     const transaksiRows = filteredTransaksi.map((t) => ({ ...t, id: `${t.jenis}-${t.nomor}` }));
@@ -110,7 +113,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
     const filterUnit = (unitId: string) =>
         router.get(route('dashboard'), unitId ? { unit_id: unitId } : {}, { preserveState: true, preserveScroll: true, replace: true });
 
-    const candidateActions: { label: string; href: string; permission: string; icon: ComponentType<{ className?: string }>; tone: Tone }[] = isApprover
+    const candidateActions: { label: string; href: string; permission: string; icon: ComponentType<{ className?: string }>; tone: Tone }[] = hasApprovalInbox
         ? [
               { label: 'Kotak Persetujuan', href: route('persetujuan.index'), permission: 'persetujuan.view', icon: Inbox01, tone: 'violet' },
               { label: 'Scan QR', href: route('scan.index'), permission: 'scan.view', icon: QrCode01, tone: 'teal' },
@@ -127,7 +130,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
               { label: 'Laporan', href: route('laporan-aset.index'), permission: 'laporan.aset', icon: BarChart01, tone: 'green' },
           ];
 
-    const actions = candidateActions.filter((a) => permissions.length === 0 || permissions.includes(a.permission)).slice(0, 4);
+    const actions = candidateActions.filter((a) => permissions.includes(a.permission)).slice(0, 4);
 
     const queueCandidates: { label: string; value: number; href: string; permission: string; icon: ComponentType<{ className?: string }>; tone: Tone }[] = [
         { label: 'Persetujuan menunggu saya', value: d.antrean.persetujuan_menunggu, href: route('persetujuan.index'), permission: 'persetujuan.view', icon: Inbox01, tone: 'amber' },
@@ -136,7 +139,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
         { label: 'Mutasi pending', value: d.antrean.mutasi_pending, href: '/asset-mutations', permission: 'mutasi.view', icon: SwitchHorizontal01, tone: 'violet' },
     ];
 
-    const queue = queueCandidates.filter((q) => permissions.length === 0 || permissions.includes(q.permission));
+    const queue = queueCandidates.filter((q) => permissions.includes(q.permission));
 
     return (
         <AuthenticatedLayout>
@@ -175,7 +178,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
                     </div>
                 </div>
 
-                {isApprover && d.antrean.persetujuan_menunggu > 0 && (
+                {hasApprovalInbox && d.antrean.persetujuan_menunggu > 0 && (
                     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
                         <div className="flex items-center gap-3">
                             <Bell01 className="size-5 shrink-0 text-amber-700" aria-hidden="true" />
@@ -285,6 +288,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
                     </ReportCard>
                 </div>
 
+                {tabs.length > 0 && (
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
                     <h2 className="px-5 pt-4 text-lg font-semibold text-slate-900">Aktivitas Transaksi Terbaru</h2>
 
@@ -370,6 +374,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
                         </Tabs.Panel>
                     </Tabs>
                 </div>
+                )}
             </div>
         </AuthenticatedLayout>
     );

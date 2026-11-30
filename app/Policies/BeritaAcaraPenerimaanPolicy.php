@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\BeritaAcaraStatus;
 use App\Models\BeritaAcaraPenerimaan;
 use App\Models\User;
+use App\Services\ApprovalWorkflowService;
 
 class BeritaAcaraPenerimaanPolicy
 {
@@ -16,32 +17,51 @@ class BeritaAcaraPenerimaanPolicy
     public function view(User $user, BeritaAcaraPenerimaan $beritaAcara): bool
     {
         if ($beritaAcara->status === BeritaAcaraStatus::Draft) {
-            return $this->manages($user, $beritaAcara);
+            return $this->inDraftScope($user, $beritaAcara)
+                && $user->hasAnyPermission(['penerimaan.create', 'penerimaan.update', 'penerimaan.delete']);
         }
 
-        return $user->canAccessUnit($beritaAcara->unit);
+        if ($user->can('penerimaan.view') && $user->canAccessUnit($beritaAcara->unit)) {
+            return true;
+        }
+
+        if ($beritaAcara->created_by === $user->id && $user->can('penerimaan.create')) {
+            return true;
+        }
+
+        return app(ApprovalWorkflowService::class)->canInspect($user, $beritaAcara->approvalRequest);
     }
 
     public function create(User $user): bool
     {
-        return $user->can('penerimaan.create') && $user->unit_id !== null;
+        if (! $user->can('penerimaan.create')) {
+            return false;
+        }
+
+        return $user->unit_id !== null || $user->accessibleUnitIds() === null;
     }
 
     public function update(User $user, BeritaAcaraPenerimaan $beritaAcara): bool
     {
-        return $beritaAcara->status === BeritaAcaraStatus::Draft && $this->manages($user, $beritaAcara);
+        return $beritaAcara->status === BeritaAcaraStatus::Draft
+            && $user->can('penerimaan.update')
+            && $this->inDraftScope($user, $beritaAcara);
     }
 
     public function delete(User $user, BeritaAcaraPenerimaan $beritaAcara): bool
     {
         return $beritaAcara->status === BeritaAcaraStatus::Draft
             && $user->can('penerimaan.delete')
-            && $user->unit_id === $beritaAcara->unit_id;
+            && $this->inDraftScope($user, $beritaAcara);
     }
 
-    private function manages(User $user, BeritaAcaraPenerimaan $beritaAcara): bool
+    private function inDraftScope(User $user, BeritaAcaraPenerimaan $beritaAcara): bool
     {
-        // Draft hanya milik unit pembuatnya; cakupan luas (kasubag/camat) tidak otomatis boleh mengelola draft.
-        return $user->can('penerimaan.update') && $user->unit_id === $beritaAcara->unit_id;
+        // Draft hanya milik pembuat atau rekan satu unit; approver lintas unit tidak otomatis melihat draft orang lain.
+        if ($beritaAcara->created_by === $user->id) {
+            return true;
+        }
+
+        return $user->unit_id !== null && $user->unit_id === $beritaAcara->unit_id;
     }
 }

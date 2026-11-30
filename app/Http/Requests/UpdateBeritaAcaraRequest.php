@@ -15,6 +15,7 @@ class UpdateBeritaAcaraRequest extends StoreBeritaAcaraRequest
     public function rules(): array
     {
         return array_merge(parent::rules(), [
+            'unit_id' => $this->unitIdRule(false),
             'no_berita_acara' => [
                 'required', 'string', 'max:100',
                 Rule::unique('berita_acara_penerimaans', 'no_berita_acara')->ignore($this->route('beritaAcara')),

@@ -42,7 +42,7 @@ class DashboardService
             'per_kategori' => $this->perKategori($ids),
             'tren_aktivitas' => $this->trenAktivitas($ids, 6),
             'antrean' => $this->antrean($user, $scopeIds),
-            'transaksi' => $this->transaksi($ids),
+            'transaksi' => $this->transaksi($user, $ids),
             'units' => $multi ? $scope->map(fn (Unit $u) => ['id' => $u->id, 'name' => $u->name])->all() : [],
             'selected_unit_id' => $selected,
         ];
@@ -214,65 +214,73 @@ class DashboardService
      * @param  list<int>  $scopeIds
      * @return list<array<string, mixed>>
      */
-    private function transaksi(array $scopeIds): array
+    private function transaksi(User $user, array $scopeIds): array
     {
         if (empty($scopeIds)) {
             return [];
         }
 
-        $mutations = AssetMutation::with(['originUnit', 'destinationUnit'])
-            ->where(fn (Builder $q) => $q->whereIn('origin_unit_id', $scopeIds)->orWhereIn('destination_unit_id', $scopeIds))
-            ->latest()->latest('id')->limit(5)->get()
-            ->map(fn (AssetMutation $m) => [
-                'at' => $m->created_at,
-                'jenis' => 'mutasi',
-                'nomor' => $m->nomor_mutasi,
-                'ringkasan' => $m->originUnit?->name.' → '.$m->destinationUnit?->name,
-                'tanggal' => $m->tanggal_mutasi?->format('Y-m-d'),
-                'status' => $this->statusLabel($m->status->value),
-                'url' => route('asset-mutations.show', $m),
-            ]);
+        $mutations = $user->can('mutasi.view')
+            ? AssetMutation::with(['originUnit', 'destinationUnit'])
+                ->where(fn (Builder $q) => $q->whereIn('origin_unit_id', $scopeIds)->orWhereIn('destination_unit_id', $scopeIds))
+                ->latest()->latest('id')->limit(5)->get()
+                ->map(fn (AssetMutation $m) => [
+                    'at' => $m->created_at,
+                    'jenis' => 'mutasi',
+                    'nomor' => $m->nomor_mutasi,
+                    'ringkasan' => $m->originUnit?->name.' → '.$m->destinationUnit?->name,
+                    'tanggal' => $m->tanggal_mutasi?->format('Y-m-d'),
+                    'status' => $this->statusLabel($m->status->value),
+                    'url' => route('asset-mutations.show', $m),
+                ])
+            : collect();
 
-        $penerimaan = BeritaAcaraPenerimaan::with(['unit', 'approvalRequest'])
-            ->where('status', BeritaAcaraStatus::Submitted)
-            ->whereIn('unit_id', $scopeIds)
-            ->whereHas('approvalRequest')
-            ->latest()->latest('id')->limit(5)->get()
-            ->map(fn (BeritaAcaraPenerimaan $b) => [
-                'at' => $b->created_at,
-                'jenis' => 'penerimaan',
-                'nomor' => $b->no_berita_acara,
-                'ringkasan' => $b->unit?->name,
-                'tanggal' => $b->tanggal_penerimaan?->format('Y-m-d'),
-                'status' => $this->statusLabel($b->approvalRequest->status->value),
-                'url' => route('penerimaan-aset.show', $b),
-            ]);
+        $penerimaan = $user->can('penerimaan.view')
+            ? BeritaAcaraPenerimaan::with(['unit', 'approvalRequest'])
+                ->where('status', BeritaAcaraStatus::Submitted)
+                ->whereIn('unit_id', $scopeIds)
+                ->whereHas('approvalRequest')
+                ->latest()->latest('id')->limit(5)->get()
+                ->map(fn (BeritaAcaraPenerimaan $b) => [
+                    'at' => $b->created_at,
+                    'jenis' => 'penerimaan',
+                    'nomor' => $b->no_berita_acara,
+                    'ringkasan' => $b->unit?->name,
+                    'tanggal' => $b->tanggal_penerimaan?->format('Y-m-d'),
+                    'status' => $this->statusLabel($b->approvalRequest->status->value),
+                    'url' => route('penerimaan-aset.show', $b),
+                ])
+            : collect();
 
-        $reports = AssetReport::with(['asset', 'unit'])
-            ->whereIn('unit_id', $scopeIds)
-            ->latest()->latest('id')->limit(5)->get()
-            ->map(fn (AssetReport $r) => [
-                'at' => $r->created_at,
-                'jenis' => 'rusak_hilang',
-                'nomor' => $r->nomor_laporan,
-                'ringkasan' => ($r->asset?->nama_aset ?? 'Aset').' ('.str_replace('_', ' ', $r->jenis->value ?? (string) $r->jenis).')',
-                'tanggal' => $r->tanggal_kejadian?->format('Y-m-d'),
-                'status' => $this->statusLabel($r->status->value),
-                'url' => route('asset-reports.show', $r),
-            ]);
+        $reports = $user->can('laporan-insiden.view')
+            ? AssetReport::with(['asset', 'unit'])
+                ->whereIn('unit_id', $scopeIds)
+                ->latest()->latest('id')->limit(5)->get()
+                ->map(fn (AssetReport $r) => [
+                    'at' => $r->created_at,
+                    'jenis' => 'rusak_hilang',
+                    'nomor' => $r->nomor_laporan,
+                    'ringkasan' => ($r->asset?->nama_aset ?? 'Aset').' ('.str_replace('_', ' ', $r->jenis->value ?? (string) $r->jenis).')',
+                    'tanggal' => $r->tanggal_kejadian?->format('Y-m-d'),
+                    'status' => $this->statusLabel($r->status->value),
+                    'url' => route('asset-reports.show', $r),
+                ])
+            : collect();
 
-        $requests = AssetRequest::with(['category', 'unit'])
-            ->whereIn('unit_id', $scopeIds)
-            ->latest()->latest('id')->limit(5)->get()
-            ->map(fn (AssetRequest $req) => [
-                'at' => $req->created_at,
-                'jenis' => 'permohonan',
-                'nomor' => $req->nomor_permohonan,
-                'ringkasan' => ($req->unit?->name ? $req->unit->name.': ' : '').($req->category?->name ?? 'Permohonan Aset'),
-                'tanggal' => $req->created_at?->format('Y-m-d'),
-                'status' => $this->statusLabel($req->status->value),
-                'url' => route('asset-requests.show', $req),
-            ]);
+        $requests = $user->can('permohonan.view')
+            ? AssetRequest::with(['category', 'unit'])
+                ->whereIn('unit_id', $scopeIds)
+                ->latest()->latest('id')->limit(5)->get()
+                ->map(fn (AssetRequest $req) => [
+                    'at' => $req->created_at,
+                    'jenis' => 'permohonan',
+                    'nomor' => $req->nomor_permohonan,
+                    'ringkasan' => ($req->unit?->name ? $req->unit->name.': ' : '').($req->category?->name ?? 'Permohonan Aset'),
+                    'tanggal' => $req->created_at?->format('Y-m-d'),
+                    'status' => $this->statusLabel($req->status->value),
+                    'url' => route('asset-requests.show', $req),
+                ])
+            : collect();
 
         return $mutations
             ->concat($penerimaan)

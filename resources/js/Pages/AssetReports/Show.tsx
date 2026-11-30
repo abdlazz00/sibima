@@ -15,7 +15,7 @@ import { useState } from 'react';
 
 interface ShowProps extends PageProps {
     report: AssetReport;
-    can: { act: boolean; cancel: boolean; reassign: boolean };
+    can: { act: boolean; cancel: boolean; reassign: boolean; viewAsset?: boolean };
     reassignCandidates: ReassignCandidate[];
 }
 
@@ -110,9 +110,11 @@ export default function Show({ report, can, reassignCandidates }: ShowProps) {
                                 <p className="text-xs text-slate-500">
                                     {report.asset.kode_barang} · {report.asset.merk_type ?? '—'}
                                 </p>
-                                <Link href={route('assets.show', report.asset.id)} className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline">
-                                    Lihat detail aset
-                                </Link>
+                                {can.viewAsset && (
+                                    <Link href={route('assets.show', report.asset.id)} className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline">
+                                        Lihat detail aset
+                                    </Link>
+                                )}
                             </div>
                         )}
                         <p className="mb-2 text-sm font-semibold text-slate-900">Foto ({report.photos?.length ?? 0})</p>

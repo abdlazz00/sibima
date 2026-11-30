@@ -62,13 +62,13 @@ class AssetReportController extends Controller
     {
         Gate::authorize('create', AssetReport::class);
 
-        $unitIds = $request->user()->accessibleUnitIds() ?? [];
+        $unitIds = $request->user()->accessibleUnitIds();
 
         $assets = Asset::query()
-            ->whereIn('unit_id', $unitIds)
+            ->when($unitIds !== null, fn (Builder $q) => $q->whereIn('unit_id', $unitIds))
             ->where('kondisi', '!=', Kondisi::Hilang)
             ->whereDoesntHave('reports', fn (Builder $q) => $q->where('status', AssetReportStatus::Pending))
-            ->with('currentHolder')
+            ->with(['currentHolder', 'unit'])
             ->orderBy('nama_aset')
             ->get()
             ->map(fn (Asset $a) => [
@@ -79,6 +79,7 @@ class AssetReportController extends Controller
                 'merk_type' => $a->merk_type,
                 'kondisi' => $a->kondisi->value,
                 'holder' => $a->currentHolder?->nama,
+                'unit_name' => $a->unit?->name,
             ])->values();
 
         return Inertia::render('AssetReports/Create', [
@@ -123,6 +124,7 @@ class AssetReportController extends Controller
                 'act' => $approvalRequest !== null && $this->workflow->canAct($user, $approvalRequest),
                 'cancel' => $approvalRequest !== null && $this->workflow->canCancel($user, $approvalRequest),
                 'reassign' => $canReassign,
+                'viewAsset' => $assetReport->asset !== null && $user->can('view', $assetReport->asset),
             ],
             'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates() : [],
         ]);
