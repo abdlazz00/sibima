@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\AssetRequestStatus;
-use App\Enums\AssetRequestType;
 use App\Enums\Kondisi;
 use App\Models\Asset;
 use App\Models\AssetCategory;

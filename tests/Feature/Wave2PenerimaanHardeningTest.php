@@ -5,7 +5,6 @@ use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\BeritaAcaraPenerimaan;
 use App\Services\PenerimaanAsetEffect;
-use App\Services\ThumbnailService;
 use Database\Seeders\WorkflowDefinitionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
