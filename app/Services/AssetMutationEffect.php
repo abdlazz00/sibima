@@ -12,6 +12,7 @@ use App\Models\Asset;
 use App\Models\AssetHistory;
 use App\Models\AssetMutation;
 use App\Models\AssetRequest;
+use App\Models\Pegawai;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -25,30 +26,56 @@ class AssetMutationEffect implements WorkflowEffect
         }
 
         DB::transaction(function () use ($approvable) {
-            $approvable->load(['items', 'originUnit', 'destinationUnit']);
+            $locked = AssetMutation::whereKey($approvable->id)->lockForUpdate()->firstOrFail();
 
-            $assets = Asset::whereIn('id', $approvable->items->pluck('asset_id'))->lockForUpdate()->get()->keyBy('id');
+            if ($locked->status !== MutationStatus::Pending) {
+                throw new InvalidArgumentException('Mutasi ini sudah diproses dan tidak lagi menunggu persetujuan.');
+            }
 
-            foreach ($approvable->items as $item) {
+            $locked->load(['items', 'originUnit', 'destinationUnit']);
+
+            $assets = Asset::whereIn('id', $locked->items->pluck('asset_id'))
+                ->with('currentHolder')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $targetHolderIds = $locked->items->pluck('target_holder_id')->filter()->unique()->values()->all();
+            $validHolders = $targetHolderIds === []
+                ? collect()
+                : Pegawai::whereIn('id', $targetHolderIds)->get()->keyBy('id');
+
+            foreach ($locked->items as $item) {
                 $asset = $assets->get($item->asset_id);
 
                 if ($asset !== null && $asset->kondisi === Kondisi::Hilang) {
                     throw new InvalidArgumentException("Aset \"{$asset->nama_aset}\" sudah dilaporkan hilang dan tidak dapat dimutasi.");
                 }
 
-                if ($asset === null || $asset->unit_id !== $approvable->origin_unit_id || $asset->status !== AssetStatus::DalamProses) {
+                if ($asset === null || $asset->unit_id !== $locked->origin_unit_id || $asset->status !== AssetStatus::DalamProses) {
                     $name = $asset?->nama_aset ?? "#{$item->asset_id}";
                     throw new InvalidArgumentException("Aset \"{$name}\" sudah tidak berada di unit asal atau tidak lagi dalam proses mutasi ini.");
                 }
+
+                if ($locked->jenis_mutasi === MutationType::Internal && $item->target_holder_id === null) {
+                    throw new InvalidArgumentException("Pegawai pemegang tujuan untuk aset \"{$asset->nama_aset}\" sudah tidak tersedia.");
+                }
+
+                if ($item->target_holder_id !== null) {
+                    $targetHolder = $validHolders->get($item->target_holder_id);
+                    if ($targetHolder === null || $targetHolder->unit_id !== $locked->destination_unit_id) {
+                        throw new InvalidArgumentException("Pegawai pemegang tujuan untuk aset \"{$asset->nama_aset}\" tidak lagi berada di unit tujuan ({$locked->destinationUnit->name}).");
+                    }
+                }
             }
 
-            foreach ($approvable->items as $item) {
+            foreach ($locked->items as $item) {
                 $asset = $assets->get($item->asset_id);
-                $returned = $approvable->jenis_mutasi === MutationType::Pengembalian;
-                $previousHolder = $asset->currentHolder?->nama;
+                $returned = $locked->jenis_mutasi === MutationType::Pengembalian;
+                $previousHolder = $asset->currentHolder?->nama ?? 'pegawai (terhapus)';
 
                 $asset->update([
-                    'unit_id' => $approvable->destination_unit_id,
+                    'unit_id' => $locked->destination_unit_id,
                     'current_holder_id' => $item->target_holder_id,
                     'status' => AssetStatus::Aktif,
                 ]);
@@ -56,23 +83,24 @@ class AssetMutationEffect implements WorkflowEffect
                 AssetHistory::create([
                     'asset_id' => $asset->id,
                     'event' => $returned ? 'pengembalian' : 'mutasi',
-                    'unit_id' => $approvable->destination_unit_id,
+                    'unit_id' => $locked->destination_unit_id,
                     'current_holder_id' => $item->target_holder_id,
                     'kondisi' => $asset->kondisi,
-                    'user_id' => auth()->id() ?? $approvable->created_by,
+                    'user_id' => auth()->id() ?? $locked->created_by,
                     'keterangan' => $returned
-                        ? "Dikembalikan oleh {$previousHolder} ke inventaris {$approvable->destinationUnit->name}, No. {$approvable->nomor_mutasi}. ".($item->catatan ?? '')
-                        : "Mutasi {$approvable->jenis_mutasi->label()} ({$approvable->originUnit->name} -> {$approvable->destinationUnit->name}) No. {$approvable->nomor_mutasi}. ".($item->catatan ?? ''),
+                        ? "Dikembalikan oleh {$previousHolder} ke inventaris {$locked->destinationUnit->name}, No. {$locked->nomor_mutasi}. ".($item->catatan ?? '')
+                        : "Mutasi {$locked->jenis_mutasi->label()} ({$locked->originUnit->name} -> {$locked->destinationUnit->name}) No. {$locked->nomor_mutasi}. ".($item->catatan ?? ''),
                 ]);
             }
 
-            $approvable->update(['status' => MutationStatus::Approved]);
+            $locked->update(['status' => MutationStatus::Approved]);
+            $approvable->setRawAttributes($locked->getAttributes());
 
-            AssetRequest::where('mutation_id', $approvable->id)
+            AssetRequest::where('mutation_id', $locked->id)
                 ->where('status', AssetRequestStatus::Approved)
                 ->update([
                     'status' => AssetRequestStatus::Fulfilled,
-                    'fulfilled_by' => auth()->id() ?? $approvable->created_by,
+                    'fulfilled_by' => auth()->id() ?? $locked->created_by,
                     'fulfilled_at' => now(),
                 ]);
         });

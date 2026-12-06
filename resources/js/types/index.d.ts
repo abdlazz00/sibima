@@ -211,7 +211,6 @@ export interface AssetMutation {
     creator?: { id: number; name: string };
     items?: AssetMutationItem[];
     approval_request?: ApprovalRequestSummary | null;
-    photos?: AssetPhoto[];
 }
 
 export interface NotificationItem {

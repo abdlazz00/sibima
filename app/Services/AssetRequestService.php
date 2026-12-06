@@ -107,7 +107,8 @@ class AssetRequestService
     {
         return match ($request->jenis) {
             AssetRequestType::Pegawai => $user->canAccessUnit($request->unit),
-            AssetRequestType::Unit => $request->unit->parent_id === $user->unit_id && $user->unit_id !== null,
+            AssetRequestType::Unit => $user->accessibleUnitIds() === null
+                || ($request->unit->parent_id === $user->unit_id && $user->unit_id !== null),
         };
     }
 
@@ -119,7 +120,7 @@ class AssetRequestService
             ->where('category_id', $request->category_id)
             ->where('status', AssetStatus::Aktif)
             ->where('kondisi', '!=', Kondisi::Hilang)
-            ->when($request->jenis === AssetRequestType::Pegawai, fn ($q) => $q->whereNull('current_holder_id'))
+            ->whereNull('current_holder_id')
             ->orderBy('nama_aset')
             ->orderBy('id')
             ->get();
@@ -227,7 +228,9 @@ class AssetRequestService
             return $locked->approvalRequest;
         });
 
-        $request->creator->notify(new ApprovalStepNotification($approval, "Permohonan {$request->nomor_permohonan} ditutup: {$note}"));
+        if ($approval !== null) {
+            $request->creator->notify(new ApprovalStepNotification($approval, "Permohonan {$request->nomor_permohonan} ditutup: {$note}"));
+        }
     }
 
     private function sourceUnitId(AssetRequest $request): int
@@ -264,7 +267,7 @@ class AssetRequestService
             && $asset->category_id === $request->category_id
             && $asset->status === AssetStatus::Aktif
             && $asset->kondisi !== Kondisi::Hilang
-            && ($request->jenis !== AssetRequestType::Pegawai || $asset->current_holder_id === null);
+            && $asset->current_holder_id === null;
 
         if (! $valid) {
             throw new InvalidArgumentException("Aset \"{$asset->nama_aset}\" tidak memenuhi syarat untuk permohonan ini.");

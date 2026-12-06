@@ -7,8 +7,8 @@ use App\Enums\Kondisi;
 use App\Enums\MutationStatus;
 use App\Enums\MutationType;
 use App\Models\Asset;
-use App\Models\Pegawai;
 use App\Models\AssetMutation;
+use App\Models\Pegawai;
 use App\Models\Unit;
 use App\Models\User;
 use App\Repositories\Contracts\AssetMutationRepositoryInterface;
@@ -80,6 +80,8 @@ class AssetMutationService
                 }
             }
 
+            $assetsById = $assets->keyBy('id');
+
             foreach ($items as $item) {
                 if ($type === MutationType::Pengembalian && ! empty($item['target_holder_id'])) {
                     throw new InvalidArgumentException('Pengembalian ke inventaris tidak boleh menentukan pemegang baru.');
@@ -87,6 +89,13 @@ class AssetMutationService
 
                 if ($type === MutationType::Internal && empty($item['target_holder_id'])) {
                     throw new InvalidArgumentException('Mutasi internal wajib menentukan pegawai pemegang baru.');
+                }
+
+                if ($type === MutationType::Internal) {
+                    $asset = $assetsById->get($item['asset_id']);
+                    if ($asset !== null && $asset->current_holder_id !== null && (int) $item['target_holder_id'] === (int) $asset->current_holder_id) {
+                        throw new InvalidArgumentException("Aset \"{$asset->nama_aset}\" sudah dipegang oleh pegawai tujuan tersebut.");
+                    }
                 }
             }
 
@@ -135,15 +144,17 @@ class AssetMutationService
 
     private function assertHoldersBelongToUnit(array $items, Unit $destUnit): void
     {
-        $holderIds = array_filter(array_column($items, 'target_holder_id'));
+        $holderIds = array_values(array_unique(array_map('intval', array_filter(array_column($items, 'target_holder_id')))));
 
         if ($holderIds === []) {
             return;
         }
 
-        $outside = Pegawai::whereIn('id', $holderIds)->where('unit_id', '!=', $destUnit->id)->exists();
+        $validCount = Pegawai::whereIn('id', $holderIds)
+            ->where('unit_id', $destUnit->id)
+            ->count();
 
-        if ($outside) {
+        if ($validCount !== count($holderIds)) {
             throw new InvalidArgumentException("Pegawai pemegang baru harus terdaftar di unit tujuan ({$destUnit->name}).");
         }
     }
