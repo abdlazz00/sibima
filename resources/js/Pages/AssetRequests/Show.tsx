@@ -13,7 +13,7 @@ import { TextArea } from '@/Components/ui/base/textarea/textarea';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { REQUEST_STATUS_COLOR, REQUEST_STATUS_LABEL, REQUEST_TYPE_LABEL } from '@/lib/assetRequest';
 import { AssetRequest, PageProps, ReassignCandidate } from '@/types';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { XClose } from '@untitledui/icons';
 import { useMemo, useState } from 'react';
 
@@ -33,15 +33,24 @@ interface ShowProps extends PageProps {
     eligibleAssets: EligibleAsset[];
 }
 
-export default function Show({ assetRequest: r, can, reassignCandidates, eligibleAssets }: ShowProps) {
+export default function Show({ auth, assetRequest: r, can, reassignCandidates, eligibleAssets }: ShowProps) {
     const [showReject, setShowReject] = useState(false);
     const [showCancel, setShowCancel] = useState(false);
     const [showReassign, setShowReassign] = useState(false);
     const [showClose, setShowClose] = useState(false);
-    const [note, setNote] = useState('');
     const [selected, setSelected] = useState<number[]>([]);
     const [submitting, setSubmitting] = useState(false);
     const [isFulfillModalOpen, setIsFulfillModalOpen] = useState(false);
+
+    const closeForm = useForm({ note: '' });
+    const fulfillForm = useForm({ asset_ids: [] as number[] });
+    const fulfillErrors = fulfillForm.errors as Record<string, string>;
+    const assetIdsError =
+        fulfillErrors.asset_ids ?? Object.entries(fulfillErrors).find(([key]) => key.startsWith('asset_ids.'))?.[1];
+
+    const permissions = auth.user?.permissions ?? [];
+    const canViewMutasi = permissions.includes('mutasi.view');
+    const canViewAset = permissions.includes('aset.view');
 
     const req = r.approval_request;
     const steps = req?.steps ?? [];
@@ -70,8 +79,32 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
     };
 
     const dismissCloseModal = () => {
+        if (closeForm.processing) return;
         setShowClose(false);
-        setNote('');
+        closeForm.reset();
+        closeForm.clearErrors();
+    };
+
+    const submitClose = () => {
+        if (closeForm.processing || !closeForm.data.note.trim()) return;
+        closeForm.transform((data) => ({ note: data.note.trim() }));
+        closeForm.post(route('asset-requests.close', r.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setShowClose(false);
+                closeForm.reset();
+                closeForm.clearErrors();
+            },
+        });
+    };
+
+    const submitFulfill = () => {
+        if (fulfillForm.processing || selected.length === 0) return;
+        fulfillForm.transform(() => ({ asset_ids: selected }));
+        fulfillForm.post(route('asset-requests.fulfill', r.id), {
+            preserveScroll: true,
+            onSuccess: () => setSelected([]),
+        });
     };
 
     const rows: [string, string][] = [
@@ -154,9 +187,13 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
                         {r.mutation && (
                             <p className="mb-3 text-sm text-slate-700">
                                 Mutasi:{' '}
-                                <Link href={route('asset-mutations.show', r.mutation.id)} className="font-semibold text-blue-700 hover:underline">
-                                    {r.mutation.nomor_mutasi}
-                                </Link>
+                                {canViewMutasi ? (
+                                    <Link href={route('asset-mutations.show', r.mutation.id)} className="font-semibold text-blue-700 hover:underline">
+                                        {r.mutation.nomor_mutasi}
+                                    </Link>
+                                ) : (
+                                    <span className="font-semibold text-slate-900">{r.mutation.nomor_mutasi}</span>
+                                )}
                             </p>
                         )}
 
@@ -164,9 +201,13 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
                             <ul className="mb-3 space-y-1.5 text-sm">
                                 {r.assets?.map((a) => (
                                     <li key={a.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                                        <Link href={route('assets.show', a.id)} className="font-semibold text-slate-900 hover:text-blue-700">
-                                            {a.nama_aset}
-                                        </Link>
+                                        {canViewAset ? (
+                                            <Link href={route('assets.show', a.id)} className="font-semibold text-slate-900 hover:text-blue-700">
+                                                {a.nama_aset}
+                                            </Link>
+                                        ) : (
+                                            <span className="font-semibold text-slate-900">{a.nama_aset}</span>
+                                        )}
                                         <span className="ml-2 text-xs text-slate-500">{a.kode_barang}</span>
                                     </li>
                                 ))}
@@ -175,6 +216,11 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
 
                         {can.fulfill ? (
                             <div className="space-y-3">
+                                {assetIdsError && (
+                                    <p role="alert" className="text-xs font-medium text-red-600">
+                                        {assetIdsError}
+                                    </p>
+                                )}
                                 {eligibleAssets.length === 0 ? (
                                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
                                         Belum ada aset yang memenuhi syarat di unit Anda. Anda dapat menutup permohonan ini.
@@ -243,9 +289,9 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
                                             className="w-full"
                                             color="primary"
                                             size="md"
-                                            isLoading={submitting}
+                                            isLoading={fulfillForm.processing}
                                             isDisabled={selected.length === 0 || (!single && selected.length !== r.jumlah)}
-                                            onPress={() => post('asset-requests.fulfill', r.id, { asset_ids: selected }, () => setSelected([]))}
+                                            onPress={submitFulfill}
                                         >
                                             {single ? 'Serahkan ke Pegawai' : 'Ajukan Mutasi Pemenuhan'}
                                         </Button>
@@ -287,7 +333,12 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
                 />
             )}
 
-            <ModalOverlay isOpen={showClose} isDismissable={!submitting} isKeyboardDismissDisabled={submitting} onOpenChange={(open) => !open && dismissCloseModal()}>
+            <ModalOverlay
+                isOpen={showClose}
+                isDismissable={!closeForm.processing}
+                isKeyboardDismissDisabled={closeForm.processing}
+                onOpenChange={(open) => !open && dismissCloseModal()}
+            >
                 <Modal className="sm:max-w-md">
                     <Dialog aria-labelledby="close-request-title">
                         <div className="w-full p-6">
@@ -295,17 +346,26 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
                                 Tutup Permohonan
                             </h3>
                             <p className="mb-4 text-xs leading-relaxed text-slate-600">Permohonan ditutup tanpa dipenuhi. Alasan penutupan tercatat pada permohonan.</p>
-                            <TextArea label="Alasan Penutupan" isRequired rows={4} maxLength={1000} value={note} onChange={setNote} />
+                            <TextArea
+                                label="Alasan Penutupan"
+                                isRequired
+                                rows={4}
+                                maxLength={1000}
+                                value={closeForm.data.note}
+                                onChange={(v) => closeForm.setData('note', v)}
+                                isInvalid={Boolean(closeForm.errors.note)}
+                                hint={closeForm.errors.note}
+                            />
                             <div className="mt-6 flex items-center justify-end gap-3">
-                                <Button color="secondary" size="md" isDisabled={submitting} onPress={dismissCloseModal}>
+                                <Button color="secondary" size="md" isDisabled={closeForm.processing} onPress={dismissCloseModal}>
                                     Batal
                                 </Button>
                                 <Button
                                     color="primary-destructive"
                                     size="md"
-                                    isLoading={submitting}
-                                    isDisabled={!note.trim()}
-                                    onPress={() => post('asset-requests.close', r.id, { note: note.trim() }, dismissCloseModal)}
+                                    isLoading={closeForm.processing}
+                                    isDisabled={!closeForm.data.note.trim()}
+                                    onPress={submitClose}
                                 >
                                     Ya, Tutup
                                 </Button>
@@ -323,7 +383,6 @@ export default function Show({ assetRequest: r, can, reassignCandidates, eligibl
                     selectedIds={selected}
                     onConfirm={(confirmed) => {
                         setSelected(confirmed.map((a) => a.id));
-                        setIsFulfillModalOpen(false);
                     }}
                     mode={single ? 'single' : 'multiple'}
                     maxSelection={single ? 1 : r.jumlah}

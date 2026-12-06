@@ -73,6 +73,7 @@ export default function PenerimaanForm({
 
     const errors = form.errors as Record<string, string>;
     const errorCount = Object.keys(errors).length;
+    const dokumenError = errors.dokumen ?? Object.entries(errors).find(([key]) => key.startsWith('dokumen.'))?.[1];
 
     const toggleHapusDokumen = (id: number) =>
         form.setData('hapus_dokumen', form.data.hapus_dokumen.includes(id) ? form.data.hapus_dokumen.filter((d) => d !== id) : [...form.data.hapus_dokumen, id]);
@@ -172,6 +173,11 @@ export default function PenerimaanForm({
 
                         <section className="space-y-4">
                             <h2 className="text-base font-semibold text-slate-900">2. Data Aset yang Diterima</h2>
+                            {errors.items && (
+                                <p role="alert" className="text-sm font-medium text-red-600">
+                                    {errors.items}
+                                </p>
+                            )}
                             {form.data.items.map((item, index) => (
                                 <div key={index} className="space-y-4 rounded-lg bg-slate-50 p-4">
                                     <div className="flex items-center justify-between">
@@ -287,14 +293,19 @@ export default function PenerimaanForm({
                             >
                                 <UploadCloud02 className="size-6 text-slate-400" aria-hidden="true" />
                                 <span className="text-sm font-medium text-slate-900">Klik untuk unggah dokumen Berita Acara (PDF/JPG)</span>
-                                <span className="text-xs text-slate-500">Maks. 5MB per file</span>
+                                <span className="text-xs text-slate-500">Maks. 10 berkas, 5MB per file</span>
                             </button>
+                            {dokumenError && (
+                                <p role="alert" className="text-sm text-red-600">
+                                    {dokumenError}
+                                </p>
+                            )}
                             {isEdit && (beritaAcara.photos?.length ?? 0) > 0 && (
                                 <ul className="space-y-1.5 text-sm">
                                     {beritaAcara.photos?.map((photo) => (
                                         <li key={photo.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2">
                                             <a
-                                                href={`/storage/${photo.path}`}
+                                                href={photo.url ?? `/storage/${photo.path}`}
                                                 target="_blank"
                                                 rel="noreferrer"
                                                 className={`truncate text-blue-700 hover:underline ${form.data.hapus_dokumen.includes(photo.id) ? 'line-through opacity-50' : ''}`}
