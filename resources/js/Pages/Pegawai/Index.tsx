@@ -24,6 +24,7 @@ interface IndexProps extends PageProps {
     units: UnitOption[];
     can: {
         create: boolean;
+        update?: boolean;
         createUser: boolean;
         manageAccess?: boolean;
         delete?: boolean;
@@ -263,15 +264,17 @@ export default function Index({ pegawais, units, can }: IndexProps) {
                                                             />
                                                         </Tooltip>
                                                     )}
-                                                    <Tooltip title="Lihat detail dan edit pegawai">
-                                                        <Button
-                                                            color="primary-green"
-                                                            size="sm"
-                                                            iconLeading={Edit01}
-                                                            aria-label="Lihat detail dan edit pegawai"
-                                                            href={route('pegawais.edit', pegawai.id)}
-                                                        />
-                                                    </Tooltip>
+                                                    {can.update && (
+                                                        <Tooltip title="Lihat detail dan edit pegawai">
+                                                            <Button
+                                                                color="primary-green"
+                                                                size="sm"
+                                                                iconLeading={Edit01}
+                                                                aria-label="Lihat detail dan edit pegawai"
+                                                                href={route('pegawais.edit', pegawai.id)}
+                                                            />
+                                                        </Tooltip>
+                                                    )}
                                                     {can.delete && (
                                                         <Tooltip title="Hapus data pegawai">
                                                             <Button

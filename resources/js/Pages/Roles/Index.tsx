@@ -12,7 +12,6 @@ import { useState } from 'react';
 
 interface IndexProps extends PageProps {
     roles: RoleItem[];
-    permissionGroups: Record<string, string[]>;
 }
 
 const SCOPE_BADGE: Record<string, { label: string; color: 'brand' | 'purple' | 'success' }> = {
@@ -119,27 +118,31 @@ export default function Index({ roles }: IndexProps) {
                                             </Badge>
                                         </Table.Cell>
                                         <Table.Cell>
-                                            <div className="flex items-center gap-2">
-                                                <Tooltip title="Ubah role">
-                                                    <Button
-                                                        color="primary-green"
-                                                        size="sm"
-                                                        iconLeading={Edit01}
-                                                        aria-label={`Ubah role ${r.display_name}`}
-                                                        href={route('roles.edit', r.id)}
-                                                    />
-                                                </Tooltip>
-                                                <span title={deleteReason}>
-                                                    <Button
-                                                        color="primary-destructive"
-                                                        size="sm"
-                                                        iconLeading={Trash01}
-                                                        aria-label={`Hapus role ${r.display_name}. ${deleteReason}`}
-                                                        isDisabled={deleteDisabled}
-                                                        onPress={() => setDeletingRole(r)}
-                                                    />
-                                                </span>
-                                            </div>
+                                            {r.can_manage !== false ? (
+                                                <div className="flex items-center gap-2">
+                                                    <Tooltip title="Ubah role">
+                                                        <Button
+                                                            color="primary-green"
+                                                            size="sm"
+                                                            iconLeading={Edit01}
+                                                            aria-label={`Ubah role ${r.display_name}`}
+                                                            href={route('roles.edit', r.id)}
+                                                        />
+                                                    </Tooltip>
+                                                    <span title={deleteReason}>
+                                                        <Button
+                                                            color="primary-destructive"
+                                                            size="sm"
+                                                            iconLeading={Trash01}
+                                                            aria-label={`Hapus role ${r.display_name}. ${deleteReason}`}
+                                                            isDisabled={deleteDisabled}
+                                                            onPress={() => setDeletingRole(r)}
+                                                        />
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <span className="text-xs italic text-slate-400">Di luar cakupan</span>
+                                            )}
                                         </Table.Cell>
                                     </Table.Row>
                                 );

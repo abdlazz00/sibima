@@ -49,8 +49,12 @@ interface EditProps extends PageProps {
     user: UserEditData;
     roles: RoleOption[];
     permissionGroups: Record<string, string[]>;
-    units: { id: number; name: string; type: string }[];
     canResetPassword: boolean;
+    canToggleStatus: boolean;
+    canDelete: boolean;
+    canEditEmail: boolean;
+    roleLocked: boolean;
+    allowedScopes: ('all' | 'binaan' | 'own')[];
 }
 
 const DEFAULT_SCOPE = 'default';
@@ -69,7 +73,18 @@ function SectionTitle({ number, children }: { number: number; children: string }
     );
 }
 
-export default function Edit({ auth, user, roles, permissionGroups, canResetPassword }: EditProps) {
+export default function Edit({
+    auth,
+    user,
+    roles,
+    permissionGroups,
+    canResetPassword,
+    canToggleStatus,
+    canDelete,
+    canEditEmail,
+    roleLocked,
+    allowedScopes,
+}: EditProps) {
     const [permSearch, setPermSearch] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -85,8 +100,19 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
     });
 
     const isSelf = user.id === auth.user?.id;
-    const roleLocked = isSelf && user.role === 'kasubag';
+    const errorRecord = errors as Record<string, string>;
     const errorCount = Object.keys(errors).length;
+    const directPermissionsError =
+        errorRecord.direct_permissions ??
+        Object.entries(errorRecord).find(([key]) => key.startsWith('direct_permissions.'))?.[1];
+
+    const roleSectionNumber = canResetPassword ? 3 : 2;
+    const permSectionNumber = canResetPassword ? 4 : 3;
+
+    const visibleScopeChoices = useMemo(() => {
+        const allowedSet = new Set(allowedScopes);
+        return SCOPE_CHOICES.filter((c) => allowedSet.has(c.value as 'all' | 'binaan' | 'own') || c.value === data.unit_scope_override);
+    }, [allowedScopes, data.unit_scope_override]);
 
     // Active role object
     const selectedRole = useMemo(() => {
@@ -173,7 +199,7 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                                             {user.pegawai?.nip ? `NIP: ${user.pegawai.nip}` : 'Pegawai SIBIMA'}
                                         </p>
                                         <p className="mt-0.5 text-xs text-slate-500">
-                                            {user.pegawai?.jabatan || 'Jabatan belum diisi'} • {user.unit?.name ?? 'Kecamatan Sagulung'}
+                                            {user.pegawai?.jabatan || 'Jabatan belum diisi'} • {user.unit?.name ?? 'Semua Unit'}
                                         </p>
                                     </div>
                                 </div>
@@ -187,10 +213,11 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                                     label="Email Login"
                                     type="email"
                                     isRequired
+                                    isDisabled={!canEditEmail}
                                     value={data.email}
                                     onChange={(v) => setData('email', v)}
                                     isInvalid={Boolean(errors.email)}
-                                    hint={errors.email}
+                                    hint={errors.email ?? (!canEditEmail ? 'Anda tidak berwenang mengubah email pengguna lain.' : undefined)}
                                 />
 
                                 <div className="rounded-lg border border-slate-200 bg-white p-3.5">
@@ -198,19 +225,26 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                                         label="Status Aktif Akun"
                                         className="w-full"
                                         isSelected={data.is_active}
-                                        isDisabled={isSelf}
+                                        isDisabled={!canToggleStatus}
                                         onChange={(v) => setData('is_active', v)}
                                         hint={
                                             <span className="text-xs leading-relaxed text-slate-500">
                                                 Jika dinonaktifkan, pengguna tidak dapat masuk ke sistem. Sesi yang sedang berjalan akan langsung diputus.
-                                                {isSelf && (
+                                                {!canToggleStatus && (
                                                     <span className="mt-1 block text-[11px] font-semibold text-amber-600">
-                                                        (Anda tidak dapat menonaktifkan akun sendiri)
+                                                        {isSelf
+                                                            ? '(Anda tidak dapat menonaktifkan akun sendiri)'
+                                                            : '(Anda tidak memiliki izin untuk mengubah status aktif pengguna)'}
                                                     </span>
                                                 )}
                                             </span>
                                         }
                                     />
+                                    {errors.is_active && (
+                                        <p role="alert" className="mt-2 text-xs font-medium text-red-600">
+                                            {errors.is_active}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -247,9 +281,9 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                         </div>
                     )}
 
-                    {/* Section 3: Penetapan Role & Scope */}
+                    {/* Penetapan Role & Scope */}
                     <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-                        <SectionTitle number={3}>Peran Sistem (Role) & Cakupan Wilayah Data</SectionTitle>
+                        <SectionTitle number={roleSectionNumber}>Peran Sistem (Role) & Cakupan Wilayah Data</SectionTitle>
 
                         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                             <div className="space-y-3.5">
@@ -259,9 +293,23 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                                     isDisabled={roleLocked}
                                     items={roles.map((r) => ({ id: r.name, label: `${r.display_name} (${r.name})` }))}
                                     selectedKey={data.role}
-                                    onSelectionChange={(key) => setData('role', String(key))}
+                                    onSelectionChange={(key) => {
+                                        const nextRoleName = String(key);
+                                        const nextRole = roles.find((r) => r.name === nextRoleName);
+                                        const nextPerms = new Set(nextRole?.permissions ?? []);
+                                        setData((prev) => ({
+                                            ...prev,
+                                            role: nextRoleName,
+                                            direct_permissions: prev.direct_permissions.filter((p) => !nextPerms.has(p)),
+                                        }));
+                                    }}
                                     isInvalid={Boolean(errors.role)}
-                                    hint={errors.role ?? (roleLocked ? '* Anda tidak dapat mencabut peran Kasubag dari akun Anda sendiri.' : undefined)}
+                                    hint={
+                                        errors.role ??
+                                        (roleLocked
+                                            ? '* Peran tidak dapat diubah karena akun ini adalah satu-satunya pengelola akses aktif.'
+                                            : undefined)
+                                    }
                                 >
                                     {(item) => <Select.Item id={item.id} label={item.label} />}
                                 </Select>
@@ -281,9 +329,10 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                             <RadioGroup
                                 className="gap-2"
                                 value={data.unit_scope_override || DEFAULT_SCOPE}
+                                isInvalid={Boolean(errors.unit_scope_override)}
                                 onChange={(v) => setData('unit_scope_override', v === DEFAULT_SCOPE ? '' : (v as 'all' | 'binaan' | 'own'))}
                             >
-                                <Label>Cakupan Wilayah Data (Unit Scope Override)</Label>
+                                <Label isInvalid={Boolean(errors.unit_scope_override)}>Cakupan Wilayah Data (Unit Scope Override)</Label>
                                 <div className="space-y-2">
                                     {[
                                         {
@@ -291,7 +340,7 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                                             label: `Ikuti Default Peran (${defaultScopeLabel})`,
                                             hint: 'Menggunakan cakupan bawaan dari peran yang dipilih.',
                                         },
-                                        ...SCOPE_CHOICES,
+                                        ...visibleScopeChoices,
                                     ].map((choice) => (
                                         <RadioButton
                                             key={choice.value}
@@ -302,15 +351,22 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                                         />
                                     ))}
                                 </div>
+                                {errors.unit_scope_override && (
+                                    <p role="alert" className="text-xs font-medium text-red-600">
+                                        {errors.unit_scope_override}
+                                    </p>
+                                )}
                             </RadioGroup>
                         </div>
                     </div>
 
-                    {/* Section 4: Matriks Hak Akses Khusus */}
+                    {/* Matriks Hak Akses Khusus */}
                     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
                         <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                                <h3 className="text-base font-bold text-slate-900">4. Matriks Izin Khusus (Direct Permission Overrides)</h3>
+                                <h3 className="text-base font-bold text-slate-900">
+                                    {permSectionNumber}. Matriks Izin Khusus (Direct Permission Overrides)
+                                </h3>
                                 <p className="mt-0.5 text-xs text-slate-500">
                                     Izin yang telah dimiliki dari peran{' '}
                                     <span className="font-semibold text-blue-700">({selectedRole?.display_name})</span> ditandai aktif otomatis. Anda dapat
@@ -331,6 +387,11 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                         </div>
 
                         <div className="p-5">
+                            {directPermissionsError && (
+                                <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                    {directPermissionsError}
+                                </div>
+                            )}
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                                 {Object.entries(filteredGroups).map(([groupName, perms]) => (
                                     <div key={groupName} className="rounded-lg border border-slate-200 bg-slate-50/30 p-4">
@@ -418,7 +479,7 @@ export default function Edit({ auth, user, roles, permissionGroups, canResetPass
                 </form>
 
                 {/* Danger Zone: Hapus Akun Login */}
-                {!isSelf && (
+                {canDelete && (
                     <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-5 shadow-xs">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>

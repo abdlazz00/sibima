@@ -5,6 +5,7 @@ export interface AuthUser {
     is_active?: boolean;
     foto_profile_url?: string | null;
     foto_profile_thumbnail_url?: string | null;
+    role_label?: string | null;
     roles: string[];
     permissions: string[];
     unit: { id: number; name: string; type: 'kecamatan' | 'kelurahan' } | null;
@@ -21,6 +22,7 @@ export interface RoleItem {
     users_count: number;
     permissions_count: number;
     permissions: string[];
+    can_manage?: boolean;
 }
 
 export interface AssetCategory {
@@ -39,7 +41,7 @@ export interface PegawaiAsset {
     id: number;
     nama_aset: string;
     kode_barang: string;
-    kondisi: 'baik' | 'rusak_ringan' | 'rusak_berat';
+    kondisi: 'baik' | 'rusak_ringan' | 'rusak_berat' | 'hilang';
     nilai_perolehan: number | string;
     category?: { id: number; name: string };
 }
@@ -61,6 +63,7 @@ export interface Pegawai {
     user?: {
         id: number;
         email: string;
+        is_active?: boolean;
         roles?: { id: number; name: string; display_name?: string }[];
         permissions?: { id: number; name: string }[];
         unit_scope_override?: 'all' | 'binaan' | 'own' | null;

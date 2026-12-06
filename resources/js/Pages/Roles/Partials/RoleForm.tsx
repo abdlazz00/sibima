@@ -58,7 +58,11 @@ export default function RoleForm({ form, permissionGroups, isSystemRole = false,
     const { data, setData, processing, errors } = form;
 
     const allPermissions = Object.values(permissionGroups).flat();
+    const errorRecord = errors as Record<string, string>;
     const errorCount = Object.keys(errors).length;
+    const permissionsError =
+        errorRecord.permissions ??
+        Object.entries(errorRecord).find(([key]) => key.startsWith('permissions.'))?.[1];
 
     const togglePermission = (perm: string) => {
         setData(
@@ -102,7 +106,7 @@ export default function RoleForm({ form, permissionGroups, isSystemRole = false,
                             placeholder="contoh: auditor_aset"
                             inputClassName="font-mono"
                             value={data.name}
-                            onChange={(v) => setData('name', v.toLowerCase().replace(/[^a-z0-9_-]/g, '_'))}
+                            onChange={(v) => setData('name', v.toLowerCase().replace(/[^a-z0-9_]/g, '_'))}
                             isInvalid={Boolean(errors.name)}
                             hint={
                                 errors.name ??
@@ -186,9 +190,9 @@ export default function RoleForm({ form, permissionGroups, isSystemRole = false,
                         </div>
                     </div>
 
-                    {errors.permissions && (
+                    {permissionsError && (
                         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                            {errors.permissions}
+                            {permissionsError}
                         </div>
                     )}
 

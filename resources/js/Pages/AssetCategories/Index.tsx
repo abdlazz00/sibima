@@ -65,11 +65,12 @@ export default function Index({
     const itemsPerPage = 5;
     const [currentPage, setCurrentPage] = useState(1);
     const totalPages = Math.ceil(categories.length / itemsPerPage) || 1;
+    const safeCurrentPage = Math.min(currentPage, totalPages);
 
     const displayedCategories = useMemo(() => {
-        const start = (currentPage - 1) * itemsPerPage;
+        const start = (safeCurrentPage - 1) * itemsPerPage;
         return categories.slice(start, start + itemsPerPage);
-    }, [categories, currentPage]);
+    }, [categories, safeCurrentPage]);
 
     // Parent and (when expanded) child rows flattened for the table; keys differ per table of origin
     const rows = useMemo<Row[]>(
@@ -218,7 +219,7 @@ export default function Index({
                     {/* Table Footer with Pagination */}
                     {categories.length > 0 && (
                         <PaginationCardMinimal
-                            page={currentPage}
+                            page={safeCurrentPage}
                             total={totalPages}
                             totalItems={categories.length}
                             itemLabel="kategori"

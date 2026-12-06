@@ -12,6 +12,7 @@ import { useState } from 'react';
 type ApproverType = 'role' | 'user' | 'atasan_unit';
 
 interface StepForm {
+    _uid: string;
     label: string;
     approver_type: ApproverType;
     approver_role: string;
@@ -56,7 +57,11 @@ interface EditProps extends PageProps {
 
 type ServerStep = EditProps['workflow']['steps'][number];
 
+let stepUidCounter = 1;
+const nextStepUid = () => `step-${stepUidCounter++}`;
+
 const toStepForm = (s: ServerStep): StepForm => ({
+    _uid: nextStepUid(),
     label: s.label,
     approver_type: s.approver_type,
     approver_role: s.approver_role ?? '',
@@ -85,16 +90,18 @@ export default function Edit({ workflow, options, logs }: EditProps) {
         if (target < 0 || target >= form.data.steps.length) return;
         const steps = [...form.data.steps];
         [steps[index], steps[target]] = [steps[target], steps[index]];
+        form.clearErrors();
         setSteps(steps);
         setAnnounce(`Langkah dipindah ke posisi ${target + 1}`);
     };
 
     const add = () => {
-        setSteps([...form.data.steps, { label: '', approver_type: 'role', approver_role: '', approver_user_id: '', unit_scope: 'none' }]);
+        setSteps([...form.data.steps, { _uid: nextStepUid(), label: '', approver_type: 'role', approver_role: '', approver_user_id: '', unit_scope: 'none' }]);
         setAnnounce(`Langkah ${form.data.steps.length + 1} ditambahkan`);
     };
 
     const remove = (index: number) => {
+        form.clearErrors();
         setSteps(form.data.steps.filter((_, i) => i !== index));
         setAnnounce(`Langkah ${index + 1} dihapus`);
     };
@@ -102,7 +109,8 @@ export default function Edit({ workflow, options, logs }: EditProps) {
     const save = () => {
         form.transform((data) => ({
             steps: data.steps.map((s) => ({
-                ...s,
+                label: s.label,
+                approver_type: s.approver_type,
                 approver_role: s.approver_type === 'role' ? s.approver_role || null : null,
                 approver_user_id: s.approver_type === 'user' ? Number(s.approver_user_id) || null : null,
                 unit_scope: s.approver_type === 'role' ? s.unit_scope : 'none',
@@ -160,7 +168,7 @@ export default function Edit({ workflow, options, logs }: EditProps) {
                         const selectedUser = options.users.find((u) => String(u.id) === step.approver_user_id);
 
                         return (
-                            <div key={index} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                            <div key={step._uid} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
                                 <div className="flex items-center justify-between">
                                     <p className="text-sm font-bold text-blue-700">Langkah {index + 1}</p>
                                     <div className="flex items-center gap-1.5">
@@ -300,7 +308,7 @@ export default function Edit({ workflow, options, logs }: EditProps) {
                             {logs.map((l) => (
                                 <li key={l.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
                                     <p className="font-semibold text-slate-900">
-                                        {l.event === 'reset' ? 'Dikembalikan ke default' : 'Diubah'} oleh {l.user}
+                                        {l.event === 'reset' ? 'Dikembalikan ke default' : 'Diubah'} oleh {l.user ?? 'Sistem'}
                                     </p>
                                     <p className="text-xs text-slate-500">{l.created_at}</p>
                                     <p className="mt-1 text-xs text-slate-600">Sebelum: {l.before || '-'}</p>
