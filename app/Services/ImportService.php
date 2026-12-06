@@ -81,45 +81,76 @@ class ImportService
     /** Dry-run: semua baris divalidasi, hasilnya ditulis ke berkas JSON-lines; tidak ada data modul yang berubah. */
     public function validate(ImportBatch $batch): void
     {
+        $disk = Storage::disk('local');
+
+        if ($batch->status !== ImportBatch::MEMERIKSA) {
+            return;
+        }
+
+        if (! $this->uploaderMayImport($batch)) {
+            $disk->delete($batch->path);
+            $this->markFailed($batch->id, 'Pengunggah tidak lagi berhak mengimpor modul ini.');
+
+            return;
+        }
+
         $importer = self::importer($batch->modul);
         $importer->begin($batch->user);
 
-        $disk = Storage::disk('local');
         $hasil = "imports/{$batch->id}-hasil.jsonl";
         $out = fopen($disk->path($hasil), 'w');
         $count = ['baru' => 0, 'duplikat' => 0, 'error' => 0];
         $done = 0;
 
-        foreach (ExcelRows::chunks($disk->path($batch->path), $importer->headers(), config('import.chunk')) as $rows) {
-            foreach ($rows as $no => $raw) {
-                $result = $importer->validate($raw);
-                $count[$result->status]++;
+        try {
+            foreach (ExcelRows::chunks($disk->path($batch->path), $importer->headers(), config('import.chunk')) as $rows) {
+                foreach ($rows as $no => $raw) {
+                    $result = $importer->validate($raw);
+                    $count[$result->status]++;
 
-                fwrite($out, json_encode([
-                    'row' => $no, 'status' => $result->status, 'errors' => $result->errors,
-                    'warning' => $result->warning, 'raw' => $raw,
-                ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n");
+                    fwrite($out, json_encode([
+                        'row' => $no, 'status' => $result->status, 'errors' => $result->errors,
+                        'warning' => $result->warning, 'raw' => $raw,
+                    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n");
+                }
+
+                $done += count($rows);
+                $batch->update(['progres' => $done]);
             }
-
-            $done += count($rows);
-            $batch->update(['progres' => $done]);
+        } finally {
+            fclose($out);
         }
 
-        fclose($out);
+        // berkas mentah tidak diperlukan lagi: commit hanya membaca berkas hasil
+        $disk->delete($batch->path);
+
+        if ($done === 0) {
+            $disk->delete($hasil);
+            $this->markFailed($batch->id, 'Berkas tidak berisi baris data.');
+
+            return;
+        }
 
         $batch->update([
             'status' => ImportBatch::SIAP,
             'path_hasil' => $hasil,
+            'total_baris' => $done,
             'jumlah_baru' => $count['baru'],
             'jumlah_duplikat' => $count['duplikat'],
             'jumlah_error' => $count['error'],
-            'progres' => $batch->total_baris,
+            'progres' => $done,
         ]);
     }
 
     /** Klaim atomik: hanya satu pemanggil yang bisa memulai commit. */
     public function confirm(ImportBatch $batch): bool
     {
+        $hasil = ImportBatch::whereKey($batch->id)->value('path_hasil');
+
+        if ($hasil === null || ! Storage::disk('local')->exists($hasil)) {
+            return false;
+        }
+
         $claimed = ImportBatch::whereKey($batch->id)
             ->where('status', ImportBatch::SIAP)
             ->where('jumlah_baru', '>', 0)
@@ -138,39 +169,62 @@ class ImportService
      */
     public function commit(ImportBatch $batch): void
     {
+        if ($batch->status !== ImportBatch::MEMPROSES) {
+            return;
+        }
+
+        if (! $this->uploaderMayImport($batch)) {
+            $this->markFailed($batch->id, 'Pengunggah tidak lagi berhak mengimpor modul ini.');
+
+            return;
+        }
+
         $importer = self::importer($batch->modul);
         $importer->begin($batch->user);
 
         $masuk = 0;
-        $duplikat = $batch->jumlah_duplikat;
-        $error = $batch->jumlah_error;
+        $duplikat = 0;
+        $error = 0;
         $done = 0;
+        $disk = Storage::disk('local');
+        $tmp = $disk->path($batch->path_hasil).'.tmp';
+        $out = fopen($tmp, 'w');
 
-        foreach ($this->lines($batch) as $line) {
-            if ($line['status'] !== 'baru') {
-                continue;
-            }
+        try {
+            foreach ($this->lines($batch) as $line) {
+                if ($line['status'] === 'baru') {
+                    $result = $importer->validate($line['raw']);
+                    $line['status'] = $result->status;
+                    $line['errors'] = $result->errors;
+                    $line['warning'] = $result->warning;
 
-            $result = $importer->validate($line['raw']);
+                    if ($result->status === 'baru') {
+                        try {
+                            DB::transaction(fn () => $importer->save($result->data));
+                            $masuk++;
+                        } catch (Throwable $e) {
+                            report($e);
+                            $line['status'] = 'error';
+                            $line['errors'] = [['kolom' => 'Baris', 'alasan' => 'Gagal disimpan; baris ini tidak diimpor.']];
+                        }
+                    }
 
-            if ($result->status === 'baru') {
-                try {
-                    DB::transaction(fn () => $importer->save($result->data));
-                    $masuk++;
-                } catch (Throwable $e) {
-                    report($e);
-                    $error++;
+                    if (++$done % config('import.chunk') === 0) {
+                        $batch->update(['progres' => $done, 'jumlah_masuk' => $masuk]);
+                    }
                 }
-            } elseif ($result->status === 'duplikat') {
-                $duplikat++;
-            } else {
-                $error++;
-            }
 
-            if (++$done % config('import.chunk') === 0) {
-                $batch->update(['progres' => $done, 'jumlah_masuk' => $masuk]);
+                $duplikat += $line['status'] === 'duplikat' ? 1 : 0;
+                $error += $line['status'] === 'error' ? 1 : 0;
+
+                fwrite($out, json_encode($line, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n");
             }
+        } finally {
+            fclose($out);
         }
+
+        // hasil akhir (termasuk kegagalan fase commit) menggantikan hasil pratinjau secara atomik
+        rename($tmp, $disk->path($batch->path_hasil));
 
         $batch->update([
             'status' => ImportBatch::SELESAI,
@@ -185,10 +239,19 @@ class ImportService
     {
         report($e);
 
-        ImportBatch::whereKey($batchId)->update([
-            'status' => ImportBatch::GAGAL,
-            'pesan' => 'Proses impor gagal. Coba unggah ulang; bila berulang, hubungi administrator.',
-        ]);
+        $this->markFailed($batchId, 'Proses impor gagal. Coba unggah ulang; bila berulang, hubungi administrator.');
+    }
+
+    private function markFailed(int $batchId, string $message): void
+    {
+        ImportBatch::whereKey($batchId)->update(['status' => ImportBatch::GAGAL, 'pesan' => $message]);
+    }
+
+    private function uploaderMayImport(ImportBatch $batch): bool
+    {
+        $user = $batch->user;
+
+        return $user !== null && $user->is_active && $user->can("import-{$batch->modul}");
     }
 
     /** @return array{errors: list<array{baris: int, detail: list<array{kolom: string, alasan: string}>}>, peringatan: array<string, int>} */
@@ -231,15 +294,30 @@ class ImportService
     /** Batch siap yang tak dikonfirmasi melewati masa simpan: berkas dihapus, status kedaluwarsa. */
     public function prune(): int
     {
-        $stale = ImportBatch::where('status', ImportBatch::SIAP)
-            ->where('created_at', '<', now()->subDays(config('import.expire_days')))->get();
+        $disk = Storage::disk('local');
+        $cutoff = now()->subDays(config('import.expire_days'));
+        $expired = 0;
 
-        foreach ($stale as $batch) {
-            Storage::disk('local')->delete(array_filter([$batch->path, $batch->path_hasil]));
-            $batch->update(['status' => ImportBatch::KEDALUWARSA]);
+        foreach (ImportBatch::where('status', ImportBatch::SIAP)->where('created_at', '<', $cutoff)->get() as $batch) {
+            // klaim atomik dulu: batch yang baru dikonfirmasi (memproses) tidak boleh kehilangan berkasnya
+            $claimed = ImportBatch::whereKey($batch->id)->where('status', ImportBatch::SIAP)
+                ->update(['status' => ImportBatch::KEDALUWARSA, 'path_hasil' => null]);
+
+            if ($claimed === 1) {
+                $disk->delete(array_filter([$batch->path, $batch->path_hasil]));
+                $expired++;
+            }
         }
 
-        return $stale->count();
+        $finished = ImportBatch::whereIn('status', [ImportBatch::SELESAI, ImportBatch::GAGAL])
+            ->where('created_at', '<', $cutoff)->whereNotNull('path_hasil')->get();
+
+        foreach ($finished as $batch) {
+            $disk->delete(array_filter([$batch->path, $batch->path_hasil]));
+            $batch->update(['path_hasil' => null]);
+        }
+
+        return $expired;
     }
 
     /** @return Generator<int, array<string, mixed>> */
@@ -251,10 +329,20 @@ class ImportService
 
         $handle = fopen(Storage::disk('local')->path($batch->path_hasil), 'r');
 
-        while (($line = fgets($handle)) !== false) {
-            yield json_decode($line, true);
+        if ($handle === false) {
+            return;
         }
 
-        fclose($handle);
+        try {
+            while (($line = fgets($handle)) !== false) {
+                $decoded = json_decode($line, true);
+
+                if (is_array($decoded)) {
+                    yield $decoded;
+                }
+            }
+        } finally {
+            fclose($handle);
+        }
     }
 }
