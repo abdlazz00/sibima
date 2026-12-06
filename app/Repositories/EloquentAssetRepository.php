@@ -57,11 +57,23 @@ class EloquentAssetRepository implements AssetRepositoryInterface
 
     public function maxKodeBarangSuffix(string $prefix): int
     {
+        $prefixDot = $prefix.'.';
+        $prefixLen = strlen($prefixDot);
+
         return Asset::query()
-            ->where('kode_barang', 'like', $prefix.'.%')
+            ->where('kode_barang', 'like', $prefixDot.'%')
             ->lockForUpdate()
             ->get(['kode_barang'])
-            ->map(fn (Asset $a) => (int) substr($a->kode_barang, strlen($prefix) + 1))
+            ->filter(function (Asset $asset) use ($prefixDot, $prefixLen): bool {
+                if (! str_starts_with($asset->kode_barang, $prefixDot)) {
+                    return false;
+                }
+
+                $rest = substr($asset->kode_barang, $prefixLen);
+
+                return $rest !== '' && ctype_digit($rest);
+            })
+            ->map(fn (Asset $asset) => (int) substr($asset->kode_barang, $prefixLen))
             ->max() ?? 0;
     }
 

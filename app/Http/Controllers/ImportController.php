@@ -8,6 +8,7 @@ use App\Support\TabularExcel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -29,7 +30,8 @@ class ImportController extends Controller
 
         $riwayat = $this->visibleBatches($request, $modul)->with('user')->latest('id')->limit(20)->get();
         $batch = $request->filled('batch')
-            ? $riwayat->firstWhere('id', $request->integer('batch'))
+            ? ($riwayat->firstWhere('id', $request->integer('batch'))
+                ?? $this->visibleBatches($request, $modul)->with('user')->find($request->integer('batch')))
             : $riwayat->first(fn (ImportBatch $b) => in_array($b->status, [ImportBatch::MEMERIKSA, ImportBatch::SIAP, ImportBatch::MEMPROSES], true));
         $showPreview = $batch !== null && in_array($batch->status, [ImportBatch::SIAP, ImportBatch::SELESAI], true);
 
@@ -79,6 +81,8 @@ class ImportController extends Controller
     public function errors(Request $request, string $modul, ImportBatch $batch): StreamedResponse
     {
         $this->authorizeBatch($request, $modul, $batch);
+
+        abort_if($batch->path_hasil === null || ! Storage::disk('local')->exists($batch->path_hasil), 404, 'Berkas hasil impor sudah tidak tersedia.');
 
         return TabularExcel::download($this->imports->errorReport($batch), "laporan-error-{$modul}-{$batch->id}.xlsx");
     }

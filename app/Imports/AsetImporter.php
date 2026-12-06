@@ -9,7 +9,9 @@ use App\Models\AssetCategory;
 use App\Models\Pegawai;
 use App\Models\User;
 use App\Repositories\Contracts\AssetRepositoryInterface;
+use App\Support\DocumentSequence;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class AsetImporter extends Importer
@@ -18,11 +20,19 @@ class AsetImporter extends Importer
 
     private const MAX_NILAI = 9999999999999;
 
+    private const MAX_REGISTER = 4294967295;
+
+    /** Serial Excel tertinggi yang masih wajar (tahun 2099). */
+    private const MAX_SERIAL = 73050;
+
     /** @var array<string, int>|null */
     private ?array $subkategori = null;
 
     /** @var array<int, list<Pegawai>> */
     private array $pegawai = [];
+
+    /** @var array<string, int> nomor register tertinggi per kode barang (DB + baris berkas sejauh ini) */
+    private array $registerMax = [];
 
     public function __construct(private readonly AssetRepositoryInterface $assets) {}
 
@@ -31,6 +41,7 @@ class AsetImporter extends Importer
         parent::begin($actor);
         $this->subkategori = null;
         $this->pegawai = [];
+        $this->registerMax = [];
     }
 
     public function headers(): array
@@ -76,6 +87,13 @@ class AsetImporter extends Importer
 
         $register = $this->register($row, $errors);
 
+        $unitErrors = [];
+        $unitId = $this->unit($this->cell($row, 'Unit'), $unitErrors);
+
+        if ($unitErrors !== []) {
+            return RowResult::error([...$errors, ...$unitErrors]);
+        }
+
         if ($errors === [] && $register !== null
             && (isset($this->seen["ast:{$kode}|{$register}"])
                 || Asset::where('kode_barang', $kode)->where('nomor_register', $register)->exists())) {
@@ -95,7 +113,6 @@ class AsetImporter extends Importer
         }
 
         $kondisi = $this->kondisi($this->cell($row, 'Kondisi'), $errors);
-        $unitId = $this->unit($this->cell($row, 'Unit'), $errors);
         $holderId = $unitId !== null ? $this->holder($this->cell($row, 'Penanggung Jawab'), $unitId, $errors) : null;
         $dokumen = $this->optional($row, 'No. Dokumen', 100, $errors);
         $keterangan = $this->optional($row, 'Keterangan', 2000, $errors);
@@ -110,6 +127,11 @@ class AsetImporter extends Importer
 
         if ($register !== null) {
             $this->seen["ast:{$kode}|{$register}"] = true;
+            $this->registerMax[$kode] = max($this->registerMax($kode), $register);
+        } else {
+            $auto = $this->registerMax($kode) + 1;
+            $this->registerMax[$kode] = $auto;
+            $this->seen["ast:{$kode}|{$auto}"] = true;
         }
         if ($dokumen !== '') {
             $this->seen["doc:{$dokumen}"] = true;
@@ -126,7 +148,10 @@ class AsetImporter extends Importer
 
     public function save(array $data): void
     {
-        $register = $data['nomor_register'] ?? ($this->assets->maxRegisterNumber($data['kode_barang']) + 1);
+        $register = $data['nomor_register'] ?? DocumentSequence::next(
+            "asset_register:{$data['kode_barang']}",
+            $this->assets->maxRegisterNumber($data['kode_barang']),
+        );
 
         $asset = Asset::create([
             'kode_barang' => $data['kode_barang'],
@@ -174,6 +199,14 @@ class AsetImporter extends Importer
         return $this->assets->queryVisibleTo($this->actor, $filters)->count();
     }
 
+    private function registerMax(string $kode): int
+    {
+        return $this->registerMax[$kode] ??= max(
+            $this->assets->maxRegisterNumber($kode),
+            (int) DB::table('document_sequences')->where('key', "asset_register:{$kode}")->value('last_number'),
+        );
+    }
+
     /** @param list<array{kolom: string, alasan: string}> $errors */
     private function register(array $row, array &$errors): ?int
     {
@@ -183,8 +216,8 @@ class AsetImporter extends Importer
             return null;
         }
 
-        if (! ctype_digit($value) || (int) $value < 1) {
-            $this->err($errors, 'No. Register', 'No. register harus bilangan bulat positif.');
+        if (! ctype_digit($value) || (int) $value < 1 || (int) $value > self::MAX_REGISTER) {
+            $this->err($errors, 'No. Register', 'No. register harus bilangan bulat positif (maksimal '.self::MAX_REGISTER.').');
 
             return null;
         }
@@ -236,7 +269,19 @@ class AsetImporter extends Importer
     private function parseDate(mixed $value): ?Carbon
     {
         if (is_int($value) || is_float($value)) {
-            return $value > 0 ? Carbon::instance(ExcelDate::excelToDateTimeObject($value))->startOfDay() : null;
+            if (is_nan((float) $value) || is_infinite((float) $value) || $value < 1 || $value > self::MAX_SERIAL) {
+                return null;
+            }
+
+            if ((int) $value == $value && $value >= 1900 && $value <= 2100) {
+                return null;
+            }
+
+            try {
+                return Carbon::instance(ExcelDate::excelToDateTimeObject($value))->startOfDay();
+            } catch (\Throwable) {
+                return null;
+            }
         }
 
         $text = trim((string) $value);

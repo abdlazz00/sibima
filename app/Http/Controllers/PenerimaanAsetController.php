@@ -12,6 +12,7 @@ use App\Models\BeritaAcaraPenerimaan;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ApprovalWorkflowService;
+use App\Services\ThumbnailService;
 use App\Support\ListSort;
 use App\Support\PerPage;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class PenerimaanAsetController extends Controller
 {
@@ -85,19 +87,26 @@ class PenerimaanAsetController extends Controller
         $data = $request->validated();
         $user = $request->user();
         $unitId = isset($data['unit_id']) ? (int) $data['unit_id'] : $user->unit_id;
+        $storedPaths = [];
 
-        $ba = DB::transaction(function () use ($data, $user, $request, $unitId) {
-            $ba = BeritaAcaraPenerimaan::create([
-                ...$this->headerFields($data),
-                'unit_id' => $unitId,
-                'created_by' => $user->id,
-            ]);
+        try {
+            $ba = DB::transaction(function () use ($data, $user, $request, $unitId, &$storedPaths) {
+                $ba = BeritaAcaraPenerimaan::create([
+                    ...$this->headerFields($data),
+                    'unit_id' => $unitId,
+                    'created_by' => $user->id,
+                ]);
 
-            $this->syncItemsAndDocuments($ba, $data, $request);
-            $this->submitIfRequested($ba, $user);
+                $this->syncItemsAndDocuments($ba, $data, $request, $storedPaths);
+                $this->submitIfRequested($ba, $user);
 
-            return $ba;
-        });
+                return $ba;
+            });
+        } catch (Throwable $e) {
+            $this->deleteStoredFiles($storedPaths);
+
+            throw $e;
+        }
 
         return redirect()->route('penerimaan-aset.show', $ba)
             ->with('success', $ba->status === BeritaAcaraStatus::Submitted
@@ -118,21 +127,44 @@ class PenerimaanAsetController extends Controller
     public function update(UpdateBeritaAcaraRequest $request, BeritaAcaraPenerimaan $beritaAcara): RedirectResponse
     {
         $data = $request->validated();
+        $storedPaths = [];
+        $pathsToDelete = [];
 
-        DB::transaction(function () use ($data, $request, $beritaAcara) {
-            $header = $this->headerFields($data);
+        try {
+            $updated = DB::transaction(function () use ($data, $request, $beritaAcara, &$storedPaths, &$pathsToDelete): bool {
+                $locked = BeritaAcaraPenerimaan::whereKey($beritaAcara->id)->lockForUpdate()->firstOrFail();
 
-            if (isset($data['unit_id'])) {
-                $header['unit_id'] = (int) $data['unit_id'];
-            }
+                if ($locked->status !== BeritaAcaraStatus::Draft) {
+                    return false;
+                }
 
-            $beritaAcara->update($header);
-            $beritaAcara->items()->delete();
+                $header = $this->headerFields($data);
 
-            $this->removeDocuments($beritaAcara, $data['hapus_dokumen'] ?? []);
-            $this->syncItemsAndDocuments($beritaAcara, $data, $request);
-            $this->submitIfRequested($beritaAcara, $request->user());
-        });
+                if (isset($data['unit_id'])) {
+                    $header['unit_id'] = (int) $data['unit_id'];
+                }
+
+                $locked->update($header);
+                $locked->items()->delete();
+
+                $pathsToDelete = $this->removeDocumentRecords($locked, $data['hapus_dokumen'] ?? []);
+                $this->syncItemsAndDocuments($locked, $data, $request, $storedPaths);
+                $this->submitIfRequested($locked, $request->user());
+
+                return true;
+            });
+        } catch (Throwable $e) {
+            $this->deleteStoredFiles($storedPaths);
+
+            throw $e;
+        }
+
+        if (! $updated) {
+            return redirect()->route('penerimaan-aset.show', $beritaAcara)
+                ->with('error', 'Draft ini sudah diajukan dan tidak dapat diubah lagi.');
+        }
+
+        $this->deleteStoredFiles($pathsToDelete);
 
         return redirect()->route('penerimaan-aset.show', $beritaAcara)
             ->with('success', $beritaAcara->fresh()->status === BeritaAcaraStatus::Submitted
@@ -144,11 +176,27 @@ class PenerimaanAsetController extends Controller
     {
         Gate::authorize('delete', $beritaAcara);
 
-        DB::transaction(function () use ($beritaAcara) {
-            $this->removeDocuments($beritaAcara, $beritaAcara->photos()->pluck('id')->all());
-            $beritaAcara->items()->delete();
-            $beritaAcara->delete();
+        $pathsToDelete = [];
+        $deleted = DB::transaction(function () use ($beritaAcara, &$pathsToDelete): bool {
+            $locked = BeritaAcaraPenerimaan::whereKey($beritaAcara->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== BeritaAcaraStatus::Draft) {
+                return false;
+            }
+
+            $pathsToDelete = $this->removeDocumentRecords($locked, $locked->photos()->pluck('id')->all());
+            $locked->items()->delete();
+            $locked->delete();
+
+            return true;
         });
+
+        if (! $deleted) {
+            return redirect()->route('penerimaan-aset.show', $beritaAcara)
+                ->with('error', 'Draft ini sudah diajukan dan tidak dapat dihapus.');
+        }
+
+        $this->deleteStoredFiles($pathsToDelete);
 
         return redirect()->route('penerimaan-aset.index')->with('success', 'Draft dihapus.');
     }
@@ -158,7 +206,7 @@ class PenerimaanAsetController extends Controller
         Gate::authorize('view', $beritaAcara);
 
         $beritaAcara->load([
-            'unit', 'creator', 'items.category',
+            'unit', 'creator', 'items.category', 'photos',
             'approvalRequest.definition', 'approvalRequest.steps', 'approvalRequest.actions.user',
         ]);
 
@@ -201,7 +249,10 @@ class PenerimaanAsetController extends Controller
 
         return [
             'categories' => AssetCategory::whereNotNull('parent_id')->orderBy('name')->get(['id', 'name']),
-            'kondisiOptions' => Kondisi::options(),
+            'kondisiOptions' => collect([Kondisi::Baik, Kondisi::RusakRingan, Kondisi::RusakBerat])
+                ->map(fn (Kondisi $k) => ['value' => $k->value, 'label' => $k->label()])
+                ->values()
+                ->all(),
             'existingAssetNames' => $existingAssetNames,
             'units' => $units,
             'defaultUnitId' => $user->unit_id,
@@ -222,23 +273,63 @@ class PenerimaanAsetController extends Controller
         ];
     }
 
-    private function syncItemsAndDocuments(BeritaAcaraPenerimaan $ba, array $data, Request $request): void
+    /**
+     * Path dikumpulkan lewat referensi agar pemanggil tetap bisa membersihkan berkas yang sudah tersimpan bila loop gagal di tengah.
+     *
+     * @param  list<string>  $storedPaths
+     */
+    private function syncItemsAndDocuments(BeritaAcaraPenerimaan $ba, array $data, Request $request, array &$storedPaths): void
     {
         foreach ($data['items'] as $item) {
             $ba->items()->create($item);
         }
 
+        $thumbnails = app(ThumbnailService::class);
+
         foreach ($request->file('dokumen', []) as $file) {
-            $ba->photos()->create(['path' => $file->store("berita-acara/{$ba->id}", 'public')]);
+            $path = $file->store("berita-acara/{$ba->id}", 'public');
+            $storedPaths[] = $path;
+
+            if (strtolower((string) pathinfo($path, PATHINFO_EXTENSION)) !== 'pdf') {
+                $thumbnails->generate($path);
+            }
+
+            $ba->photos()->create(['path' => $path]);
         }
     }
 
-    /** @param  list<int>  $photoIds */
-    private function removeDocuments(BeritaAcaraPenerimaan $ba, array $photoIds): void
+    /**
+     * @param  list<int>  $photoIds
+     * @return list<string>
+     */
+    private function removeDocumentRecords(BeritaAcaraPenerimaan $ba, array $photoIds): array
     {
+        if ($photoIds === []) {
+            return [];
+        }
+
+        $paths = [];
+
         foreach ($ba->photos()->whereIn('id', $photoIds)->get() as $photo) {
-            Storage::disk('public')->delete($photo->path);
+            $paths[] = $photo->path;
             $photo->delete();
+        }
+
+        return $paths;
+    }
+
+    /** @param  list<string>  $paths */
+    private function deleteStoredFiles(array $paths): void
+    {
+        if ($paths === []) {
+            return;
+        }
+
+        $thumbnails = app(ThumbnailService::class);
+
+        foreach ($paths as $path) {
+            $thumbnails->deleteThumbnails($path);
+            Storage::disk('public')->delete($path);
         }
     }
 

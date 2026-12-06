@@ -21,14 +21,9 @@ class AssetMutationRepository implements AssetMutationRepositoryInterface
         });
     }
 
-    public function findById(int $id): ?AssetMutation
-    {
-        return AssetMutation::with(['originUnit', 'destinationUnit', 'creator', 'items.asset', 'items.targetHolder', 'approvalRequest.actions.user', 'photos'])->find($id);
-    }
-
     public function paginateForUser(User $user, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = AssetMutation::with(['originUnit', 'destinationUnit', 'creator', 'items'])
+        $query = AssetMutation::with(['originUnit', 'destinationUnit', 'creator', 'items.asset'])
             ->when($filters['jenis'] ?? null, fn ($q, $jenis) => $q->where('jenis_mutasi', $jenis))
             ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($w) => $w
                 ->where('nomor_mutasi', 'like', "%{$search}%")

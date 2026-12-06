@@ -31,9 +31,17 @@ final class TabularExcel
                 }
 
                 $cell = Coordinate::stringFromColumnIndex($c + 1).$r;
-                is_string($value)
-                    ? $sheet->setCellValueExplicit($cell, $value, DataType::TYPE_STRING)
-                    : $sheet->setCellValue($cell, $value);
+                if (! is_string($value)) {
+                    $sheet->setCellValue($cell, $value);
+
+                    continue;
+                }
+
+                $sheet->setCellValueExplicit($cell, $value, DataType::TYPE_STRING);
+
+                if (preg_match('/^[\t\r\n ]*[=+\-@]|^[\t\r]/', $value) === 1) {
+                    $sheet->getStyle($cell)->setQuotePrefix(true);
+                }
             }
         };
 

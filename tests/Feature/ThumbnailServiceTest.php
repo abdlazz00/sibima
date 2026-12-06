@@ -17,7 +17,6 @@ it('generates a 96x96 webp thumbnail from an image file', function () {
     ob_start();
     imagejpeg($image);
     $jpegData = ob_get_clean();
-    imagedestroy($image);
 
     Storage::disk('public')->put('assets/1/sample.jpg', $jpegData);
 
@@ -32,7 +31,6 @@ it('generates a 96x96 webp thumbnail from an image file', function () {
     $thumbImg = imagecreatefromstring($thumbContent);
     expect(imagesx($thumbImg))->toBe(96);
     expect(imagesy($thumbImg))->toBe(96);
-    imagedestroy($thumbImg);
 });
 
 it('returns thumbnail url if exists, otherwise falls back to original url', function () {
@@ -47,7 +45,6 @@ it('returns thumbnail url if exists, otherwise falls back to original url', func
     ob_start();
     imagejpeg($image);
     $jpegData = ob_get_clean();
-    imagedestroy($image);
 
     Storage::disk('public')->put('pegawai/sample.jpg', $jpegData);
     $service->generate('pegawai/sample.jpg');
@@ -63,7 +60,6 @@ it('deletes thumbnails when original is deleted', function () {
     ob_start();
     imagejpeg($image);
     $jpegData = ob_get_clean();
-    imagedestroy($image);
 
     Storage::disk('public')->put('assets/2/pic.jpg', $jpegData);
     $thumbPath = $service->generate('assets/2/pic.jpg');

@@ -43,10 +43,13 @@ class AssetLabelController extends Controller
 
     public function printTicket(string $ticket, Request $request): Response
     {
+        abort_unless($request->user()->can('aset.print-label'), 403);
+
         $payload = Cache::get("label_ticket_{$ticket}");
         abort_if(! $payload || $payload['user_id'] !== $request->user()->id, 404);
 
         $assets = $this->assets->findMany($payload['ids']);
+        abort_if($assets->isEmpty(), 404);
 
         foreach ($assets as $asset) {
             Gate::authorize('view', $asset);

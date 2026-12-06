@@ -13,6 +13,10 @@ class ThumbnailService
      */
     public function generate(string $originalPath, int $width = self::DEFAULT_SIZE, int $height = self::DEFAULT_SIZE): ?string
     {
+        if (! function_exists('imagecreatefromstring') || $width <= 0 || $height <= 0) {
+            return null;
+        }
+
         $disk = Storage::disk('public');
         if (! $disk->exists($originalPath)) {
             return null;
@@ -56,9 +60,6 @@ class ThumbnailService
         }
         $thumbData = ob_get_clean();
 
-        imagedestroy($src);
-        imagedestroy($dst);
-
         if (! $thumbData) {
             return null;
         }
@@ -68,6 +69,20 @@ class ThumbnailService
         $disk->put($thumbPath, $thumbData);
 
         return $thumbPath;
+    }
+
+    /** Apakah thumbnail untuk berkas ini sudah ada (format apa pun yang dihasilkan). */
+    public function exists(string $originalPath, int $width = self::DEFAULT_SIZE, int $height = self::DEFAULT_SIZE): bool
+    {
+        $disk = Storage::disk('public');
+
+        foreach (['webp', 'jpg'] as $ext) {
+            if ($disk->exists($this->thumbPath($originalPath, $width, $height, $ext))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

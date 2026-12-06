@@ -121,6 +121,7 @@ class LaporanRusakHilangController extends Controller
                 'riwayat_persetujuan' => $actions->map(fn ($a) => [
                     'id' => $a->id,
                     'step_order' => $a->step_order,
+                    'langkah' => $steps->firstWhere('step_order', $a->step_order)?->label,
                     'user' => $a->user?->name,
                     'action' => $a->action->value,
                     'action_label' => $a->action->label(),
