@@ -23,7 +23,7 @@ class StoreAssetReportRequest extends FormRequest
             'asset_id' => ['required', 'integer', 'exists:assets,id'],
             'jenis' => ['required', Rule::enum(AssetReportType::class)],
             'kondisi_baru' => ['nullable', Rule::in(['rusak_ringan', 'rusak_berat']), 'required_if:jenis,rusak'],
-            'tanggal_kejadian' => ['required', 'date', 'before_or_equal:today'],
+            'tanggal_kejadian' => ['required', 'date', 'after_or_equal:1900-01-01', 'before_or_equal:today'],
             'kronologi' => ['required', 'string', 'max:5000'],
             'photos' => ['nullable', 'array', 'max:'.AssetReportService::MAX_PHOTOS],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -36,6 +36,7 @@ class StoreAssetReportRequest extends FormRequest
         return [
             'kronologi.required' => 'Kronologi wajib diisi.',
             'kondisi_baru.required_if' => 'Pilih kondisi baru untuk laporan rusak.',
+            'tanggal_kejadian.after_or_equal' => 'Tanggal kejadian tidak valid (sebelum tahun 1900).',
             'tanggal_kejadian.before_or_equal' => 'Tanggal kejadian tidak boleh di masa depan.',
             'photos.max' => 'Maksimal '.AssetReportService::MAX_PHOTOS.' foto per laporan.',
             'photos.*.image' => 'File harus berupa gambar.',

@@ -24,7 +24,7 @@ class StoreAssetMutationRequest extends FormRequest
             'jenis_mutasi' => ['required', Rule::enum(MutationType::class)],
             'origin_unit_id' => ['required', 'integer', 'exists:units,id'],
             'destination_unit_id' => ['required', 'integer', 'exists:units,id'],
-            'tanggal_mutasi' => ['required', 'date'],
+            'tanggal_mutasi' => ['required', 'date', 'after_or_equal:1900-01-01', 'before_or_equal:today'],
             'keterangan' => [Rule::requiredIf(fn () => $this->input('jenis_mutasi') === MutationType::Pengembalian->value), 'nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.asset_id' => ['required', 'integer', 'exists:assets,id'],

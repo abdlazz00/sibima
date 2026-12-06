@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AssetReportStatus;
+use App\Enums\AssetStatus;
 use App\Enums\Kondisi;
 use App\Http\Requests\StoreAssetReportRequest;
 use App\Models\Asset;
@@ -66,6 +67,7 @@ class AssetReportController extends Controller
 
         $assets = Asset::query()
             ->when($unitIds !== null, fn (Builder $q) => $q->whereIn('unit_id', $unitIds))
+            ->where('status', AssetStatus::Aktif)
             ->where('kondisi', '!=', Kondisi::Hilang)
             ->whereDoesntHave('reports', fn (Builder $q) => $q->where('status', AssetReportStatus::Pending))
             ->with(['currentHolder', 'unit'])

@@ -22,7 +22,7 @@ class StoreBeritaAcaraRequest extends FormRequest
         return [
             'unit_id' => $this->unitIdRule($this->user()?->unit_id === null),
             'no_berita_acara' => ['required', 'string', 'max:100', Rule::unique('berita_acara_penerimaans', 'no_berita_acara')],
-            'tanggal_penerimaan' => ['required', 'date'],
+            'tanggal_penerimaan' => ['required', 'date', 'after_or_equal:1900-01-01', 'before_or_equal:today'],
             'sumber_perolehan' => ['nullable', 'string', 'max:255'],
             'no_kontrak_spk' => ['required', 'string', 'max:100'],
             'vendor' => ['nullable', 'string', 'max:255'],
@@ -63,6 +63,8 @@ class StoreBeritaAcaraRequest extends FormRequest
         return [
             'unit_id.required' => 'Unit kerja penerima wajib dipilih.',
             'no_berita_acara.unique' => 'Nomor Berita Acara ini sudah dipakai.',
+            'tanggal_penerimaan.after_or_equal' => 'Tanggal penerimaan tidak valid (sebelum tahun 1900).',
+            'tanggal_penerimaan.before_or_equal' => 'Tanggal penerimaan tidak boleh di masa depan.',
             'items.required' => 'Tambahkan minimal satu barang yang diterima.',
         ];
     }
