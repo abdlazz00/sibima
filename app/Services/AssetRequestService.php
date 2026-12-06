@@ -14,6 +14,7 @@ use App\Models\AssetRequest;
 use App\Models\Pegawai;
 use App\Models\User;
 use App\Notifications\ApprovalStepNotification;
+use App\Support\DocumentSequence;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -180,11 +181,17 @@ class AssetRequestService
                 $this->assertAssetEligible($assets->get($id), $locked);
             }
 
-            $sequence = AssetMutation::where('nomor_mutasi', 'like', "MUT/{$locked->nomor_permohonan}/%")->count() + 1;
+            $mutPrefix = "MUT/{$locked->nomor_permohonan}/";
+            $lastMut = AssetMutation::where('nomor_mutasi', 'like', $mutPrefix.'%')
+                ->orderByRaw('LENGTH(nomor_mutasi) DESC')
+                ->orderByDesc('nomor_mutasi')
+                ->value('nomor_mutasi');
+            $existingMutMax = $lastMut === null ? 0 : (int) substr($lastMut, strlen($mutPrefix));
+            $sequence = DocumentSequence::next("request_mutation:{$locked->nomor_permohonan}", $existingMutMax);
 
             $mutation = $this->mutations->submit(
                 [
-                    'nomor_mutasi' => "MUT/{$locked->nomor_permohonan}/{$sequence}",
+                    'nomor_mutasi' => $mutPrefix.$sequence,
                     'jenis_mutasi' => MutationType::KecKeKel->value,
                     'origin_unit_id' => $locked->unit->parent_id,
                     'destination_unit_id' => $locked->unit_id,
@@ -266,14 +273,16 @@ class AssetRequestService
 
     private function nextNumber(): string
     {
-        $prefix = 'PM/'.now()->year.'/';
+        $year = now()->year;
+        $prefix = "PM/{$year}/";
 
         $last = AssetRequest::where('nomor_permohonan', 'like', $prefix.'%')
+            ->orderByRaw('LENGTH(nomor_permohonan) DESC')
             ->orderByDesc('nomor_permohonan')
-            ->lockForUpdate()
             ->value('nomor_permohonan');
 
-        $next = $last === null ? 1 : ((int) substr($last, strlen($prefix))) + 1;
+        $existingMax = $last === null ? 0 : (int) substr($last, strlen($prefix));
+        $next = DocumentSequence::next("asset_request:{$year}", $existingMax);
 
         return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }

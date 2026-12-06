@@ -8,6 +8,7 @@ use App\Models\AssetPhoto;
 use App\Models\Unit;
 use App\Models\User;
 use App\Repositories\Contracts\AssetRepositoryInterface;
+use App\Support\DocumentSequence;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -57,12 +58,17 @@ class AssetService
                 throw new InvalidArgumentException('Unit kerja aset wajib ditentukan.');
             }
 
+            $nomorRegister = DocumentSequence::next(
+                "asset_register:{$data['kode_barang']}",
+                $this->assets->maxRegisterNumber($data['kode_barang']),
+            );
+
             $asset = $this->assets->create([
                 ...Arr::only($data, self::DESCRIPTIVE_FIELDS),
                 'kondisi' => $data['kondisi'],
                 'unit_id' => $unitId,
                 'status' => AssetStatus::Aktif,
-                'nomor_register' => $this->assets->maxRegisterNumber($data['kode_barang']) + 1,
+                'nomor_register' => $nomorRegister,
             ]);
 
             $this->storePhotos($asset, $photos);
@@ -89,7 +95,10 @@ class AssetService
             $attributes = Arr::only($data, self::DESCRIPTIVE_FIELDS);
 
             if (isset($attributes['kode_barang']) && $attributes['kode_barang'] !== $asset->kode_barang) {
-                $attributes['nomor_register'] = $this->assets->maxRegisterNumber($attributes['kode_barang']) + 1;
+                $attributes['nomor_register'] = DocumentSequence::next(
+                    "asset_register:{$attributes['kode_barang']}",
+                    $this->assets->maxRegisterNumber($attributes['kode_barang']),
+                );
             }
 
             $this->assets->update($asset, $attributes);

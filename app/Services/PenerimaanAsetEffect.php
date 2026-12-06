@@ -6,6 +6,7 @@ use App\Contracts\WorkflowEffect;
 use App\Enums\AssetStatus;
 use App\Models\BeritaAcaraPenerimaan;
 use App\Repositories\Contracts\AssetRepositoryInterface;
+use App\Support\DocumentSequence;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -36,19 +37,26 @@ class PenerimaanAsetEffect implements WorkflowEffect
                 $kodeBarang = $this->assets->findExistingKodeBarang($item->category_id, $item->nama_aset);
 
                 if ($kodeBarang === null) {
-                    $suffix = $this->assets->maxKodeBarangSuffix($category->code) + 1;
+                    $suffix = DocumentSequence::next(
+                        "asset_kode_suffix:{$category->code}",
+                        $this->assets->maxKodeBarangSuffix($category->code),
+                    );
                     $kodeBarang = $category->code.'.'.str_pad((string) $suffix, 3, '0', STR_PAD_LEFT);
                 }
 
-                // 2. Resolve starting register number
-                $baseRegister = $this->assets->maxRegisterNumber($kodeBarang);
+                // 2. Reserve contiguous starting register numbers atomically
+                $startRegister = DocumentSequence::reserve(
+                    "asset_register:{$kodeBarang}",
+                    (int) $item->jumlah_unit,
+                    $this->assets->maxRegisterNumber($kodeBarang),
+                );
 
                 $assetIds = [];
 
                 // 3. Create each physical unit with SAME kode_barang and INCREMENTAL nomor_register
                 for ($i = 0; $i < $item->jumlah_unit; $i++) {
                     $noDokumenSeq++;
-                    $nomorRegister = $baseRegister + $i + 1;
+                    $nomorRegister = $startRegister + $i;
 
                     $asset = $this->assets->create([
                         'kode_barang' => $kodeBarang,

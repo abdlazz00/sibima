@@ -8,6 +8,7 @@ use App\Enums\Kondisi;
 use App\Models\Asset;
 use App\Models\AssetReport;
 use App\Models\User;
+use App\Support\DocumentSequence;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -97,14 +98,16 @@ class AssetReportService
 
     private function nextNumber(): string
     {
-        $prefix = 'LP/'.now()->year.'/';
+        $year = now()->year;
+        $prefix = "LP/{$year}/";
 
         $last = AssetReport::where('nomor_laporan', 'like', $prefix.'%')
+            ->orderByRaw('LENGTH(nomor_laporan) DESC')
             ->orderByDesc('nomor_laporan')
-            ->lockForUpdate()
             ->value('nomor_laporan');
 
-        $next = $last === null ? 1 : ((int) substr($last, strlen($prefix))) + 1;
+        $existingMax = $last === null ? 0 : (int) substr($last, strlen($prefix));
+        $next = DocumentSequence::next("asset_report:{$year}", $existingMax);
 
         return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
