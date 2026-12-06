@@ -2,6 +2,7 @@
 
 use App\Models\Asset;
 use App\Models\User;
+use App\Services\AssetLabelService;
 use App\Services\QrCodeService;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
@@ -154,4 +155,50 @@ it('supports comma-separated id string in GET /assets/labels', function () {
 
     $res->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect(substr($res->getContent(), 0, 5))->toBe('%PDF-');
+});
+
+it('renders the 3-column label layout with logo, SIBIMA text, header, nilai perolehan, and QR', function (string $size) {
+    $asset = Asset::factory()->create([
+        'unit_id' => $this->kel->id,
+        'kode_barang' => '1.3.2.05.02.04.009',
+        'nomor_register' => 2,
+        'nama_aset' => 'A.C. Split',
+        'tanggal_perolehan' => '2023-05-10',
+        'nilai_perolehan' => 1250000,
+        'nilai_buku' => 500000,
+    ]);
+
+    $html = app(AssetLabelService::class)->html(collect([$asset]), $size);
+
+    expect($html)
+        ->toContain('INFORMASI DATA ASET')
+        ->toContain('SIBIMA')
+        ->toContain('Kode Barang')
+        ->toContain('1.3.2.05.02.04.009 / 0002')
+        ->toContain('Nama Barang')
+        ->toContain('A.C. Split')
+        ->toContain('Tahun')
+        ->toContain('2023')
+        ->toContain('Nilai Aset')
+        ->toContain('Rp 1.250.000')
+        ->not->toContain('500.000')
+        ->not->toContain('INVENTARIS BMD');
+
+    // Both logo and QR are embedded as inline PNG data URIs
+    expect(substr_count($html, 'data:image/png;base64,'))->toBe(2);
+})->with(['kecil', 'besar']);
+
+it('uses updated 3-column label dimensions and keeps embedded logo compact', function () {
+    expect(AssetLabelService::SIZES['kecil']['width'])->toBe(88)
+        ->and(AssetLabelService::SIZES['kecil']['height'])->toBe(28)
+        ->and(AssetLabelService::SIZES['besar']['width'])->toBe(94)
+        ->and(AssetLabelService::SIZES['besar']['height'])->toBe(38);
+
+    $html = app(AssetLabelService::class)->html(collect([$this->own]), 'kecil');
+    preg_match_all('/data:image\/png;base64,([A-Za-z0-9+\/=]+)/', $html, $matches);
+
+    expect($matches[1])->toHaveCount(2);
+    // Downscaled logo should be well under 100 KB decoded (original is ~590 KB)
+    $logoBytes = strlen(base64_decode($matches[1][0]));
+    expect($logoBytes)->toBeGreaterThan(500)->toBeLessThan(100_000);
 });
