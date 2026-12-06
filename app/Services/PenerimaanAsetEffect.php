@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Contracts\WorkflowEffect;
 use App\Enums\AssetStatus;
+use App\Enums\Kondisi;
+use App\Models\Asset;
 use App\Models\BeritaAcaraPenerimaan;
 use App\Repositories\Contracts\AssetRepositoryInterface;
 use App\Support\DocumentSequence;
@@ -22,9 +24,18 @@ class PenerimaanAsetEffect implements WorkflowEffect
         }
 
         DB::transaction(function () use ($approvable) {
+            $approvable->load('items.category');
             $noDokumenSeq = 0;
 
             foreach ($approvable->items as $item) {
+                if ($item->asset_ids !== null) {
+                    throw new InvalidArgumentException("Barang \"{$item->nama_aset}\" pada Berita Acara ini sudah pernah dicatat menjadi aset.");
+                }
+
+                if ($item->kondisi_awal === Kondisi::Hilang) {
+                    throw new InvalidArgumentException("Kondisi awal barang \"{$item->nama_aset}\" tidak boleh berstatus hilang.");
+                }
+
                 $category = $item->category;
 
                 if (blank($category->code)) {
@@ -55,7 +66,11 @@ class PenerimaanAsetEffect implements WorkflowEffect
 
                 // 3. Create each physical unit with SAME kode_barang and INCREMENTAL nomor_register
                 for ($i = 0; $i < $item->jumlah_unit; $i++) {
-                    $noDokumenSeq++;
+                    do {
+                        $noDokumenSeq++;
+                        $noDokumen = $approvable->no_berita_acara.'-'.str_pad((string) $noDokumenSeq, 3, '0', STR_PAD_LEFT);
+                    } while (Asset::where('no_dokumen', $noDokumen)->exists());
+
                     $nomorRegister = $startRegister + $i;
 
                     $asset = $this->assets->create([
@@ -71,11 +86,7 @@ class PenerimaanAsetEffect implements WorkflowEffect
                         'sumber_perolehan' => $approvable->sumber_perolehan,
                         'nilai_perolehan' => $item->nilai_per_unit,
                         'nilai_buku' => $item->nilai_per_unit,
-                        // assets.no_dokumen is unique, but one Berita Acara covers many
-                        // units across possibly several categories — a BA-wide counter
-                        // (not the per-category kode_barang suffix) keeps every unit's
-                        // no_dokumen distinct even when two categories share a suffix.
-                        'no_dokumen' => $approvable->no_berita_acara.'-'.str_pad((string) $noDokumenSeq, 3, '0', STR_PAD_LEFT),
+                        'no_dokumen' => $noDokumen,
                     ]);
 
                     $asset->histories()->create([

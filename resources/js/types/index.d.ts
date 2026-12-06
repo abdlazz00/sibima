@@ -178,7 +178,7 @@ export interface BeritaAcaraPenerimaan {
     unit?: { id: number; name: string };
     creator?: { id: number; name: string };
     items?: BeritaAcaraItem[];
-    photos?: { id: number; path: string }[];
+    photos?: AssetPhoto[];
     approval_request?: ApprovalRequestSummary | null;
 }
 
