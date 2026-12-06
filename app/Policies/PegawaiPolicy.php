@@ -14,7 +14,7 @@ class PegawaiPolicy
 
     public function view(User $user, Pegawai $pegawai): bool
     {
-        return $this->update($user, $pegawai) || $user->canAccessUnit($pegawai->unit);
+        return $user->can('pegawai.view') && $user->canAccessUnit($pegawai->unit);
     }
 
     public function create(User $user): bool
@@ -34,6 +34,6 @@ class PegawaiPolicy
 
     public function createUser(User $user, Pegawai $pegawai): bool
     {
-        return $user->can('pegawai.create-user');
+        return $user->can('pegawai.create-user') && $user->canAccessUnit($pegawai->unit);
     }
 }

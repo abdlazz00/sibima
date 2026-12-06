@@ -64,12 +64,14 @@ class AssetController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         Gate::authorize('create', Asset::class);
 
         return Inertia::render('Assets/Create', [
             'categories' => $this->categories->tree(),
+            'units' => $this->units->accessibleBy($request->user()),
+            'defaultUnitId' => $request->user()->unit_id,
             'kondisiOptions' => Kondisi::options(),
             'maxPhotos' => StoreAssetRequest::MAX_PHOTOS,
         ]);

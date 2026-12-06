@@ -4,6 +4,7 @@ use App\Enums\AssetStatus;
 use App\Enums\Kondisi;
 use App\Models\Asset;
 use App\Models\AssetCategory;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -75,13 +76,23 @@ it('ignores unit, status and holder fields tampered into the request', function 
         ->and($asset->current_holder_id)->toBeNull();
 });
 
-it('forbids non-admin roles from recording assets', function (string $role) {
-    $user = userWithRole($role, $role === 'kasubag' ? null : $this->kec);
+it('forbids roles without aset.create from recording assets', function (string $role) {
+    $user = userWithRole($role, $this->kec);
 
     $this->actingAs($user)->get('/assets/create')->assertForbidden();
     $this->actingAs($user)->post('/assets', ($this->payload)())->assertForbidden();
     expect(Asset::count())->toBe(0);
-})->with(['kasubag', 'camat', 'lurah']);
+})->with(['camat', 'lurah']);
+
+it('forbids unitless own-scope users from recording assets even with aset.create', function () {
+    $role = Role::create(['name' => 'pencatat_tanpa_unit', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $role->givePermissionTo('aset.create');
+    $user = userWithRole('pencatat_tanpa_unit');
+
+    $this->actingAs($user)->get('/assets/create')->assertForbidden();
+    $this->actingAs($user)->post('/assets', ($this->payload)())->assertForbidden();
+    expect(Asset::count())->toBe(0);
+});
 
 it('forbids a user with no role from recording assets', function () {
     $user = User::factory()->create(['unit_id' => $this->kec->id]);

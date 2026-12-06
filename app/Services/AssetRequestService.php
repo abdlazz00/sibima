@@ -31,7 +31,7 @@ class AssetRequestService
         $type = AssetRequestType::from($data['jenis']);
 
         return DB::transaction(function () use ($data, $actor, $type) {
-            if (! $actor->can('permohonan.create') || $actor->unit_id === null) {
+            if (! $actor->can('permohonan.create') || ($actor->unit_id === null && $actor->accessibleUnitIds() !== null)) {
                 throw new InvalidArgumentException('Hanya pengguna berwenang yang dapat membuat permohonan.');
             }
 

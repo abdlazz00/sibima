@@ -8,6 +8,7 @@ import { Plus, UploadCloud02, XClose } from '@untitledui/icons';
 import { ChangeEvent, FormEvent, useEffect, useRef } from 'react';
 
 export type AssetFormData = {
+    unit_id?: string;
     category_id: number | '';
     kode_barang: string;
     nama_aset: string;
@@ -25,6 +26,8 @@ export type AssetFormData = {
 type Props = {
     form: InertiaFormProps<AssetFormData>;
     categories: AssetCategory[];
+    units?: { id: number; name: string; type: string }[];
+    defaultUnitId?: number | null;
     kondisiOptions?: { value: string; label: string }[];
     maxPhotos: number;
     existingPhotos?: AssetPhoto[];
@@ -50,6 +53,8 @@ function SectionTitle({ children }: { children: string }) {
 export default function AssetForm({
     form,
     categories,
+    units,
+    defaultUnitId,
     kondisiOptions,
     maxPhotos,
     existingPhotos = [],
@@ -102,6 +107,20 @@ export default function AssetForm({
                 <section className="space-y-4">
                     <SectionTitle>Informasi Dasar Aset</SectionTitle>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {units && (units.length > 1 || defaultUnitId === null) && (
+                            <Select
+                                label="Unit Kerja"
+                                isRequired
+                                placeholder="Pilih unit kerja..."
+                                items={units.map((u) => ({ id: String(u.id), label: u.name }))}
+                                selectedKey={data.unit_id || null}
+                                onSelectionChange={(key) => setData('unit_id', key == null ? '' : String(key))}
+                                isInvalid={Boolean(errors.unit_id)}
+                                hint={errors.unit_id}
+                            >
+                                {(item) => <Select.Item id={item.id} label={item.label} />}
+                            </Select>
+                        )}
                         <Select
                             label="Subkategori Aset"
                             isRequired

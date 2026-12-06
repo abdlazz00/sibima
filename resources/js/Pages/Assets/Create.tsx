@@ -7,12 +7,15 @@ import { FormEvent } from 'react';
 
 interface CreateProps extends PageProps {
     categories: AssetCategory[];
+    units: { id: number; name: string; type: string }[];
+    defaultUnitId: number | null;
     kondisiOptions: { value: string; label: string }[];
     maxPhotos: number;
 }
 
-export default function Create({ categories, kondisiOptions, maxPhotos }: CreateProps) {
+export default function Create({ categories, units, defaultUnitId, kondisiOptions, maxPhotos }: CreateProps) {
     const form = useForm<AssetFormData>({
+        unit_id: defaultUnitId ? String(defaultUnitId) : '',
         category_id: '',
         kode_barang: '',
         nama_aset: '',
@@ -45,6 +48,8 @@ export default function Create({ categories, kondisiOptions, maxPhotos }: Create
                 <AssetForm
                     form={form}
                     categories={categories}
+                    units={units}
+                    defaultUnitId={defaultUnitId}
                     kondisiOptions={kondisiOptions}
                     maxPhotos={maxPhotos}
                     submitLabel="Simpan Aset"

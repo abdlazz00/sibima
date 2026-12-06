@@ -61,10 +61,16 @@ it('refuses crafted or unauthorised submissions', function () {
     $this->actingAs($this->adminKelA)->post(route('asset-requests.store'), $foreign)->assertRedirect()->assertSessionHas('error');
     $this->actingAs($this->adminKec)->post(route('asset-requests.store'), ['jenis' => 'unit', 'jumlah' => 2, 'category_id' => $this->category->id, 'keterangan' => 'x'])
         ->assertRedirect()->assertSessionHas('error');
-    foreach (['camat', 'lurahA', 'kasubag'] as $who) {
+    foreach (['camat', 'lurahA'] as $who) {
         $this->actingAs($this->$who)->post(route('asset-requests.store'), storePegawaiPayload($this, $this->kelA))->assertForbidden();
         $this->actingAs($this->$who)->get(route('asset-requests.create'))->assertForbidden();
     }
+
+    $unitlessRole = \App\Models\Role::create(['name' => 'pemohon_tanpa_unit', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $unitlessRole->givePermissionTo('permohonan.create');
+    $unitlessOwn = userWithRole('pemohon_tanpa_unit');
+    $this->actingAs($unitlessOwn)->get(route('asset-requests.create'))->assertForbidden();
+    $this->actingAs($unitlessOwn)->post(route('asset-requests.store'), storePegawaiPayload($this, $this->kelA))->assertForbidden();
     $this->actingAs($this->adminKelA)->from('/x')->post(route('asset-requests.store'), storePegawaiPayload($this, $this->kelA, ['keterangan' => '']))
         ->assertSessionHasErrors('keterangan');
 

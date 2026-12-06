@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\Kondisi;
 use App\Models\Asset;
+use App\Models\Unit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -19,7 +20,32 @@ class StoreAssetRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        $user = $this->user();
+        $accessible = $user?->accessibleUnitIds();
+        $canChooseUnit = $user !== null
+            && ($user->unit_id === null || $accessible === null || count($accessible) > 1);
+
+        $unitRules = $canChooseUnit ? [
+            'unit_id' => [
+                $user->unit_id === null ? 'required' : 'nullable',
+                'integer',
+                Rule::exists('units', 'id'),
+                function (string $attribute, mixed $value, \Closure $fail) use ($user): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+
+                    $unit = Unit::find($value);
+
+                    if ($unit !== null && ! $user->canAccessUnit($unit)) {
+                        $fail('Anda tidak memiliki akses untuk unit kerja tersebut.');
+                    }
+                },
+            ],
+        ] : [];
+
         return [
+            ...$unitRules,
             ...$this->descriptiveRules(),
             'kondisi' => ['required', Rule::enum(Kondisi::class)],
             ...$this->photoRules(),
@@ -58,6 +84,7 @@ class StoreAssetRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'unit_id.required' => 'Unit kerja wajib dipilih.',
             'kode_barang.regex' => 'Format kode barang harus angka dipisah titik, mis. 1.3.2.05.02.04.004.',
             'category_id.exists' => 'Pilih subkategori, bukan kategori utama.',
             'nilai_buku.lte' => 'Nilai buku tidak boleh melebihi nilai perolehan.',

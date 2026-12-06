@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Enums\AssetStatus;
 use App\Models\Asset;
 use App\Models\AssetPhoto;
+use App\Models\Unit;
 use App\Models\User;
 use App\Repositories\Contracts\AssetRepositoryInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 
 class AssetService
 {
@@ -36,10 +38,29 @@ class AssetService
     public function create(array $data, array $photos, User $actor): Asset
     {
         return DB::transaction(function () use ($data, $photos, $actor) {
+            $accessible = $actor->accessibleUnitIds();
+            $canChooseUnit = $actor->unit_id === null || $accessible === null || count($accessible) > 1;
+
+            if ($canChooseUnit && isset($data['unit_id']) && $data['unit_id'] !== '') {
+                $unit = Unit::find((int) $data['unit_id']);
+
+                if ($unit === null || ! $actor->canAccessUnit($unit)) {
+                    throw new InvalidArgumentException('Anda tidak memiliki akses untuk unit kerja tersebut.');
+                }
+
+                $unitId = $unit->id;
+            } else {
+                $unitId = $actor->unit_id;
+            }
+
+            if ($unitId === null) {
+                throw new InvalidArgumentException('Unit kerja aset wajib ditentukan.');
+            }
+
             $asset = $this->assets->create([
                 ...Arr::only($data, self::DESCRIPTIVE_FIELDS),
                 'kondisi' => $data['kondisi'],
-                'unit_id' => $actor->unit_id,
+                'unit_id' => $unitId,
                 'status' => AssetStatus::Aktif,
                 'nomor_register' => $this->assets->maxRegisterNumber($data['kode_barang']) + 1,
             ]);

@@ -19,7 +19,8 @@ class AssetPolicy
 
     public function create(User $user): bool
     {
-        return $user->can('aset.create') && $user->unit_id !== null;
+        return $user->can('aset.create')
+            && ($user->unit_id !== null || $user->accessibleUnitIds() === null);
     }
 
     public function update(User $user, Asset $asset): bool
