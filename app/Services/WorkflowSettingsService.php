@@ -29,6 +29,10 @@ class WorkflowSettingsService
 
     public function reset(WorkflowDefinition $workflow, User $by): void
     {
+        if (WorkflowDefaults::steps($workflow->code) === []) {
+            throw new \InvalidArgumentException("Pengaturan default untuk alur \"{$workflow->code}\" tidak ditemukan.");
+        }
+
         DB::transaction(function () use ($workflow, $by) {
             $before = $this->snapshot($workflow);
 

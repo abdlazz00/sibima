@@ -123,7 +123,7 @@ class AssetMutationController extends Controller
                 'cancel' => $approvalRequest !== null && $workflow->canCancel($user, $approvalRequest),
                 'reassign' => $canReassign,
             ],
-            'reassignCandidates' => $canReassign ? $workflow->reassignCandidates() : [],
+            'reassignCandidates' => $canReassign ? $workflow->reassignCandidates($approvalRequest->created_by) : [],
         ]);
     }
 }

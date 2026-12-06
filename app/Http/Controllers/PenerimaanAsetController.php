@@ -175,7 +175,7 @@ class PenerimaanAsetController extends Controller
                 'reassign' => $approvalRequest !== null && $this->workflow->canReassign($user, $approvalRequest),
             ],
             'reassignCandidates' => $approvalRequest !== null && $this->workflow->canReassign($user, $approvalRequest)
-                ? $this->workflow->reassignCandidates()
+                ? $this->workflow->reassignCandidates($approvalRequest->created_by)
                 : [],
         ]);
     }

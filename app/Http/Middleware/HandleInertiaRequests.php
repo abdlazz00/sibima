@@ -53,7 +53,9 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
-            'pending_approvals' => fn () => $request->user()
+            'pending_approvals' => fn () => ($request->user()
+                && $request->user()->can('persetujuan.view')
+                && $request->user()->can('persetujuan.act'))
                 ? app(ApprovalWorkflowService::class)->pendingFor($request->user())->count()
                 : 0,
             'notifications' => $request->user() ? [

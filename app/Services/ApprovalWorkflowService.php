@@ -11,6 +11,8 @@ use App\Enums\UnitScope;
 use App\Models\ApprovalRequest;
 use App\Models\ApprovalRequestStep;
 use App\Models\AssetMutation;
+use App\Models\AssetReport;
+use App\Models\AssetRequest;
 use App\Models\BeritaAcaraPenerimaan;
 use App\Models\Unit;
 use App\Models\User;
@@ -28,6 +30,10 @@ class ApprovalWorkflowService
     {
         $definition = WorkflowDefinition::where('code', $workflowCode)->first()
             ?? throw new InvalidArgumentException("Alur persetujuan '{$workflowCode}' belum dikonfigurasi. Jalankan WorkflowDefinitionSeeder.");
+
+        if (! $definition->steps()->exists()) {
+            throw new InvalidArgumentException("Alur persetujuan '{$workflowCode}' tidak memiliki langkah.");
+        }
 
         $request = ApprovalRequest::create([
             'workflow_definition_id' => $definition->id,
@@ -47,7 +53,11 @@ class ApprovalWorkflowService
 
     public function canAct(User $user, ApprovalRequest $request): bool
     {
-        if ($request->status !== ApprovalStatus::Pending || $user->id === $request->created_by) {
+        if (! $user->is_active || $request->status !== ApprovalStatus::Pending || $user->id === $request->created_by) {
+            return false;
+        }
+
+        if ($request->approvable === null) {
             return false;
         }
 
@@ -170,7 +180,32 @@ class ApprovalWorkflowService
 
     public function canReassign(User $user, ApprovalRequest $request): bool
     {
-        return $user->can('persetujuan.reassign') && $request->status === ApprovalStatus::Pending;
+        return $user->is_active
+            && $user->can('persetujuan.reassign')
+            && $request->status === ApprovalStatus::Pending
+            && $this->inReassignScope($user, $request);
+    }
+
+    private function inReassignScope(User $user, ApprovalRequest $request): bool
+    {
+        if ($user->accessibleUnitIds() === null) {
+            return true;
+        }
+
+        $approvable = $request->approvable;
+
+        if ($approvable === null) {
+            return false;
+        }
+
+        if ($approvable instanceof HasWorkflowUnits) {
+            return $user->canAccessUnit($approvable->getOriginUnit())
+                || $user->canAccessUnit($approvable->getDestinationUnit());
+        }
+
+        $unit = $approvable->unit ?? null;
+
+        return $unit instanceof Unit && $user->canAccessUnit($unit);
     }
 
     /** Apakah user terlibat dalam alur persetujuan dokumen ini (approver aktif, pengalih, atau pernah bertindak). */
@@ -189,6 +224,10 @@ class ApprovalWorkflowService
     {
         if (! $this->canReassign($by, $request)) {
             throw new InvalidArgumentException('Anda tidak berwenang mengalihkan approver pengajuan ini.');
+        }
+
+        if (! $to->is_active) {
+            throw new InvalidArgumentException('Approver tujuan tidak aktif.');
         }
 
         if ($to->getRoleNames()->isEmpty()) {
@@ -240,9 +279,14 @@ class ApprovalWorkflowService
     }
 
     /** @return list<array{id: int, name: string, role: ?string, unit: ?string}> */
-    public function reassignCandidates(): array
+    public function reassignCandidates(?int $excludeUserId = null): array
     {
-        return User::whereHas('roles')->with(['roles', 'unit'])->orderBy('name')->get()
+        return User::where('is_active', true)
+            ->whereHas('roles')
+            ->when($excludeUserId !== null, fn ($q) => $q->whereKeyNot($excludeUserId))
+            ->with(['roles.permissions', 'permissions', 'unit'])
+            ->orderBy('name')
+            ->get()
             ->filter(fn (User $u) => $u->can('persetujuan.act'))
             ->map(fn (User $u) => [
                 'id' => $u->id,
@@ -262,12 +306,14 @@ class ApprovalWorkflowService
                 'creator',
                 'approvable' => fn (MorphTo $morph) => $morph->morphWith([
                     BeritaAcaraPenerimaan::class => ['unit'],
-                    AssetMutation::class => ['originUnit', 'destinationUnit'],
+                    AssetMutation::class => ['unit', 'originUnit', 'destinationUnit'],
+                    AssetReport::class => ['unit'],
+                    AssetRequest::class => ['unit'],
                 ]),
             ])
             ->where('status', ApprovalStatus::Pending)
             ->get()
-            ->filter(fn (ApprovalRequest $r) => $this->canAct($user, $r))
+            ->filter(fn (ApprovalRequest $r) => $r->approvable !== null && $this->canAct($user, $r))
             ->values();
     }
 
@@ -308,10 +354,12 @@ class ApprovalWorkflowService
     /** @return Collection<int, User> */
     private function approversFor(ApprovalRequestStep $step, Model $approvable): Collection
     {
+        $base = User::where('is_active', true)->with(['roles.permissions', 'permissions', 'unit']);
+
         $candidates = match ($step->approver_type) {
-            ApproverType::User => User::whereKey($step->approver_user_id)->get(),
-            ApproverType::AtasanUnit => User::whereHas('roles', fn ($q) => $q->where('unit_head_of', $this->unitKind($approvable)))->get(),
-            ApproverType::Role => User::role($step->approver_role)->get(),
+            ApproverType::User => $step->approver_user_id !== null ? $base->whereKey($step->approver_user_id)->get() : new Collection,
+            ApproverType::AtasanUnit => $base->whereHas('roles', fn ($q) => $q->where('unit_head_of', $this->unitKind($approvable)))->get(),
+            ApproverType::Role => $step->approver_role !== null ? $base->whereHas('roles', fn ($q) => $q->where('name', $step->approver_role))->get() : new Collection,
         };
 
         return $candidates->filter(fn (User $u) => $this->stepAllows($u, $step, $approvable))->values();
@@ -319,7 +367,7 @@ class ApprovalWorkflowService
 
     private function stepAllows(User $user, ApprovalRequestStep $step, Model $approvable): bool
     {
-        return $user->can('persetujuan.act') && match ($step->approver_type) {
+        return $user->is_active && $user->can('persetujuan.act') && match ($step->approver_type) {
             ApproverType::User => $step->approver_user_id !== null && $user->id === $step->approver_user_id,
             ApproverType::AtasanUnit => $this->allowsAtasanUnit($user, $approvable),
             ApproverType::Role => $step->approver_role !== null
@@ -349,7 +397,8 @@ class ApprovalWorkflowService
     {
         return match ($scope) {
             UnitScope::None => true,
-            UnitScope::Subject => $user->canAccessUnit($approvable->unit),
+            UnitScope::Subject => ($approvable->unit ?? null) instanceof Unit
+                && $user->canAccessUnit($approvable->unit),
             UnitScope::Origin => $approvable instanceof HasWorkflowUnits
                 && $user->canAccessUnit($approvable->getOriginUnit()),
             UnitScope::Destination => $approvable instanceof HasWorkflowUnits

@@ -80,10 +80,15 @@ class WorkflowSettingsController extends Controller
                     ->filter(fn ($t) => $t !== ApproverType::AtasanUnit || $capability === 'subject')
                     ->map(fn ($t) => ['value' => $t->value, 'label' => $t->label()])->values(),
                 'scopes' => collect($scopes)->map(fn ($s) => ['value' => $s, 'label' => self::SCOPE_LABELS[$s]])->values(),
-                'users' => User::whereHas('roles')->with(['roles', 'unit'])->orderBy('name')->get()->map(fn (User $u) => [
-                    'id' => $u->id, 'name' => $u->name, 'role' => $u->getRoleNames()->first(), 'unit' => $u->unit?->name,
-                    'can_act' => $u->can('persetujuan.act'),
-                ])->values(),
+                'users' => User::where('is_active', true)
+                    ->whereHas('roles')
+                    ->with(['roles.permissions', 'permissions', 'unit'])
+                    ->orderBy('name')
+                    ->get()
+                    ->map(fn (User $u) => [
+                        'id' => $u->id, 'name' => $u->name, 'role' => $u->getRoleNames()->first(), 'unit' => $u->unit?->name,
+                        'can_act' => $u->can('persetujuan.act'),
+                    ])->values(),
             ],
             'logs' => $workflow->changeLogs()->with('user')->limit(20)->get()->map(fn ($l) => [
                 'id' => $l->id,

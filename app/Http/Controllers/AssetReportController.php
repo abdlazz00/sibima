@@ -126,7 +126,7 @@ class AssetReportController extends Controller
                 'reassign' => $canReassign,
                 'viewAsset' => $assetReport->asset !== null && $user->can('view', $assetReport->asset),
             ],
-            'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates() : [],
+            'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates($approvalRequest->created_by) : [],
         ]);
     }
 }

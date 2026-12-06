@@ -129,7 +129,7 @@ class AssetRequestController extends Controller
                 'fulfill' => $canFulfill,
                 'close' => $canClose,
             ],
-            'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates() : [],
+            'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates($approval->created_by) : [],
             'eligibleAssets' => $canFulfill
                 ? $this->requests->eligibleAssets($assetRequest)->map(fn ($a) => [
                     'id' => $a->id,
