@@ -62,7 +62,7 @@ export const InputBase = ({
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
     // Check if the input has a leading icon or tooltip
-    const hasTrailingIcon = tooltip || isInvalid;
+    const hasTrailingIcon = tooltip || isInvalid || type === "password";
     const hasLeadingIcon = Icon;
 
     // If the input is inside a `TextFieldContext`, use its context to simplify applying styles
@@ -170,7 +170,7 @@ export const InputBase = ({
             {type === "password" && (
                 <AriaButton
                     aria-label={isPasswordVisible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                    onClick={() => setIsPasswordVisible(!isPasswordVisible)}
+                    onPress={() => setIsPasswordVisible(!isPasswordVisible)}
                     className={cx(
                         "absolute flex cursor-pointer items-center justify-center text-fg-quaternary transition duration-100 ease-linear hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover focus:outline-hidden",
                         sizes[inputSize].iconTrailing,
@@ -286,6 +286,8 @@ export const Input = ({
                             ref,
                             groupRef,
                             size,
+                            isInvalid,
+                            isRequired,
                             placeholder,
                             icon: Icon,
                             shortcut,

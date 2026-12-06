@@ -6,7 +6,7 @@ import { Button } from '@/Components/ui/base/buttons/button';
 import { Input } from '@/Components/ui/base/input/input';
 import { KONDISI_BADGE_COLOR, KONDISI_LABEL } from '@/lib/assetReport';
 import { SearchLg } from '@untitledui/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Selection } from 'react-aria-components';
 
 export interface SelectableAsset {
@@ -51,13 +51,15 @@ export default function AssetSelectModal({
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
     const [tempSelected, setTempSelected] = useState<number[]>(selectedIds);
+    const wasOpenRef = useRef(false);
 
     useEffect(() => {
-        if (isOpen) {
+        if (isOpen && !wasOpenRef.current) {
             setTempSelected(selectedIds);
             setSearch('');
             setPage(1);
         }
+        wasOpenRef.current = isOpen;
     }, [isOpen, selectedIds]);
 
     const filtered = useMemo(() => {
@@ -75,12 +77,16 @@ export default function AssetSelectModal({
     }, [assets, search]);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
-    const paginated = useMemo(() => filtered.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE), [filtered, page]);
-    const pageIds = paginated.map((a) => a.id);
+    const safePage = Math.min(page, totalPages);
+    const paginated = useMemo(() => filtered.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE), [filtered, safePage]);
+    const pageIds = useMemo(() => paginated.map((a) => a.id), [paginated]);
+    const disabledSet = useMemo(() => new Set(disabledIds), [disabledIds]);
+    const selectablePageIds = pageIds.filter((id) => !disabledSet.has(id));
+    const selectedOnPage = useMemo(() => new Set<number | string>(tempSelected.filter((id) => pageIds.includes(id))), [tempSelected, pageIds]);
 
-    // Pilihan di halaman lain dipertahankan; "pilih semua" hanya mencakup halaman aktif.
+    // Pilihan di halaman lain dipertahankan; "pilih semua" hanya mencakup halaman aktif dan mengecualikan item nonaktif.
     const handleSelectionChange = (keys: Selection) => {
-        const picked = keys === 'all' ? pageIds : [...keys].map(Number);
+        const picked = keys === 'all' ? selectablePageIds : [...keys].map(Number).filter((id) => !disabledSet.has(id));
 
         if (mode === 'single') {
             setTempSelected(picked.slice(-1));
@@ -146,7 +152,7 @@ export default function AssetSelectModal({
                                 aria-label="Daftar aset yang dapat dipilih"
                                 size="sm"
                                 selectionMode={mode === 'single' ? 'single' : 'multiple'}
-                                selectedKeys={new Set<number | string>(tempSelected)}
+                                selectedKeys={selectedOnPage}
                                 disabledKeys={disabledIds}
                                 onSelectionChange={handleSelectionChange}
                             >
@@ -191,7 +197,7 @@ export default function AssetSelectModal({
 
                     {totalPages > 1 && (
                         <div className="border-t border-slate-200 px-6 py-3">
-                            <PaginationPageDefault className="border-t-0 pt-0 md:pt-0" page={page} total={totalPages} onPageChange={setPage} />
+                            <PaginationPageDefault className="border-t-0 pt-0 md:pt-0" page={safePage} total={totalPages} onPageChange={setPage} />
                         </div>
                     )}
 

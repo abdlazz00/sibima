@@ -35,6 +35,8 @@ interface SelectValueProps {
     isFocused: boolean;
     /** Whether the trigger is dimmed and rejects pointer interaction. */
     isDisabled: boolean;
+    /** Whether the select value is invalid. */
+    isInvalid?: boolean;
     /** Text shown in the trigger while no item is selected. */
     placeholder?: string;
     /** Ref to the trigger button element. */
@@ -43,13 +45,15 @@ interface SelectValueProps {
     icon?: FC | ReactNode;
 }
 
-const SelectValue = ({ isOpen, isFocused, isDisabled, size, placeholder, icon, ref }: SelectValueProps) => {
+const SelectValue = ({ isOpen, isFocused, isDisabled, isInvalid, size, placeholder, icon, ref }: SelectValueProps) => {
     return (
         <AriaButton
             ref={ref}
             className={cx(
                 "relative flex w-full cursor-pointer items-center rounded-lg bg-primary shadow-xs ring-1 ring-primary outline-hidden transition duration-100 ease-linear ring-inset",
-                (isFocused || isOpen) && "ring-2 ring-brand",
+                (isFocused || isOpen) && !isInvalid && "ring-2 ring-brand",
+                isInvalid && "ring-error_subtle",
+                isInvalid && (isFocused || isOpen) && "ring-2 ring-error",
                 isDisabled && "cursor-not-allowed opacity-50",
             )}
         >
@@ -113,6 +117,7 @@ const Select = ({
     hint,
     tooltip,
     hideRequiredIndicator,
+    popoverClassName,
     className,
     ...rest
 }: SelectProps) => {
@@ -122,14 +127,14 @@ const Select = ({
                 {(state) => (
                     <>
                         {label && (
-                            <Label isRequired={hideRequiredIndicator ? false : state.isRequired} tooltip={tooltip}>
+                            <Label isRequired={hideRequiredIndicator ? false : state.isRequired} isInvalid={state.isInvalid} tooltip={tooltip}>
                                 {label}
                             </Label>
                         )}
 
-                        <SelectValue {...state} {...{ size, placeholder }} icon={icon} />
+                        <SelectValue {...state} isInvalid={state.isInvalid} {...{ size, placeholder }} icon={icon} />
 
-                        <Popover size={size} placement="bottom start" className={rest.popoverClassName}>
+                        <Popover size={size} placement="bottom start" className={popoverClassName}>
                             <AriaListBox items={items} className="size-full outline-hidden">
                                 {children}
                             </AriaListBox>
