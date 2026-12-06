@@ -148,7 +148,7 @@ it('keeps mutation numbers and special text as text, and limits rows to the user
     ]);
     AssetMutationItem::create(['asset_mutation_id' => $secret->id, 'asset_id' => $other->id]);
 
-    expect(meRows(meBuild($this->camat))[9][1])->toBe('=HYPERLINK("x")');
+    expect(meRows(meBuild($this->camat))[9][1])->toBe("'=HYPERLINK(\"x\")");
 });
 
 it('labels the filters in readable words', function () {

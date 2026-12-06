@@ -41,7 +41,7 @@ class DashboardService
             ...$this->recap($scope, $scopeIds, $ids, $multi),
             'per_kategori' => $this->perKategori($ids),
             'tren_aktivitas' => $this->trenAktivitas($ids, 6),
-            'antrean' => $this->antrean($user, $scopeIds),
+            'antrean' => $this->antrean($user, $ids),
             'transaksi' => $this->transaksi($user, $ids),
             'units' => $multi ? $scope->map(fn (Unit $u) => ['id' => $u->id, 'name' => $u->name])->all() : [],
             'selected_unit_id' => $selected,
@@ -192,19 +192,26 @@ class DashboardService
     private function antrean(User $user, array $scopeIds): array
     {
         return [
-            'persetujuan_menunggu' => $this->workflow->pendingFor($user)->count(),
-            'permohonan_menunggu_pemenuhan' => AssetRequest::with('unit')
-                ->where('status', AssetRequestStatus::Approved)
-                ->whereNull('mutation_id')
-                ->get()
-                ->filter(fn (AssetRequest $r) => $this->requests->canFulfill($user, $r))
-                ->count(),
-            'laporan_pending' => AssetReport::where('status', AssetReportStatus::Pending)
-                ->whereIn('unit_id', $scopeIds)
-                ->count(),
-            'mutasi_pending' => AssetMutation::where('status', MutationStatus::Pending)
-                ->where(fn (Builder $q) => $q->whereIn('origin_unit_id', $scopeIds)->orWhereIn('destination_unit_id', $scopeIds))
-                ->count(),
+            'persetujuan_menunggu' => $user->can('persetujuan.view') && $user->can('persetujuan.act')
+                ? $this->workflow->pendingFor($user)->count()
+                : 0,
+            'permohonan_menunggu_pemenuhan' => $user->can('permohonan.fulfill')
+                ? AssetRequest::with('unit')
+                    ->where('status', AssetRequestStatus::Approved)
+                    ->whereNull('mutation_id')
+                    ->whereIn('unit_id', $scopeIds)
+                    ->get()
+                    ->filter(fn (AssetRequest $r) => $this->requests->canFulfill($user, $r))
+                    ->count()
+                : 0,
+            'laporan_pending' => $user->can('laporan-insiden.view')
+                ? AssetReport::where('status', AssetReportStatus::Pending)->whereIn('unit_id', $scopeIds)->count()
+                : 0,
+            'mutasi_pending' => $user->can('mutasi.view')
+                ? AssetMutation::where('status', MutationStatus::Pending)
+                    ->where(fn (Builder $q) => $q->whereIn('origin_unit_id', $scopeIds)->orWhereIn('destination_unit_id', $scopeIds))
+                    ->count()
+                : 0,
         ];
     }
 

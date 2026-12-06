@@ -49,7 +49,7 @@ class LaporanAsetController extends Controller
         ]);
     }
 
-    public function unduh(LaporanAsetRequest $request, AssetRecapService $recap, AssetRecapWorkbook $workbook): StreamedResponse
+    public function unduh(LaporanAsetRequest $request, AssetRecapWorkbook $workbook): StreamedResponse
     {
         $user = $request->user();
         $filters = $request->filters();
@@ -57,7 +57,7 @@ class LaporanAsetController extends Controller
 
         abort_if($query->count() === 0, 422, 'Tidak ada data untuk diunduh.');
 
-        return $workbook->download($recap->for($user, $filters), $query, $filters, $user);
+        return $workbook->download($query, $filters, $user);
     }
 
     /** @return array<string, mixed> */

@@ -62,10 +62,12 @@ class AssetReportExcel
         $rows = [];
         $all = ['perolehan' => 0.0, 'buku' => 0.0];
         $approved = ['perolehan' => 0.0, 'buku' => 0.0];
+        $seenAll = [];
+        $seenApproved = [];
 
         $reports = $query
             ->setEagerLoads([])
-            ->with(['asset.category', 'unit', 'pegawai', 'approvalRequest.actions'])
+            ->with(['asset.category.parent', 'unit', 'pegawai', 'approvalRequest.actions'])
             ->get();
 
         foreach ($reports as $index => $r) {
@@ -78,10 +80,15 @@ class AssetReportExcel
                 ? $request?->actions->where('action', ApprovalActionType::Approve)->max('created_at')
                 : null;
 
-            $all['perolehan'] += $perolehan;
-            $all['buku'] += $buku;
+            // nilai dihitung sekali per aset di tiap total, sama seperti AssetReportRecapService (DDR-10)
+            if (! isset($seenAll[$r->asset_id])) {
+                $seenAll[$r->asset_id] = true;
+                $all['perolehan'] += $perolehan;
+                $all['buku'] += $buku;
+            }
 
-            if ($r->status === AssetReportStatus::Approved) {
+            if ($r->status === AssetReportStatus::Approved && ! isset($seenApproved[$r->asset_id])) {
+                $seenApproved[$r->asset_id] = true;
                 $approved['perolehan'] += $perolehan;
                 $approved['buku'] += $buku;
             }
@@ -93,7 +100,7 @@ class AssetReportExcel
                 $r->asset?->kode_barang ?? '-',
                 $r->asset?->nama_aset ?? '-',
                 $r->asset?->merk_type ?? '-',
-                $r->asset?->category?->name ?? '-',
+                $r->asset?->category?->parent?->name ?? $r->asset?->category?->name ?? '-',
                 $r->unit?->name ?? '-',
                 $r->pegawai?->nama ?? '-',
                 $r->jenis->label(),
