@@ -20,6 +20,7 @@ use App\Services\PegawaiService;
 use App\Services\ThumbnailService;
 use App\Support\AccessGuard;
 use App\Support\PerPage;
+use App\Support\SessionInvalidator;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -251,6 +252,10 @@ class UserController extends Controller
             return back()->with('error', AccessGuard::MESSAGE);
         }
 
+        if ($request->filled('password') || ! $request->boolean('is_active')) {
+            SessionInvalidator::invalidateAll($user->fresh() ?? $user);
+        }
+
         return redirect()->route('users.show', $user)->with('success', "Akun {$user->name} berhasil diperbarui.");
     }
 
@@ -276,6 +281,10 @@ class UserController extends Controller
 
         if ($result === null) {
             return back()->with('error', AccessGuard::MESSAGE);
+        }
+
+        if (! $result) {
+            SessionInvalidator::invalidateAll($user->fresh() ?? $user);
         }
 
         $statusText = $result ? 'diaktifkan' : 'dinonaktifkan';

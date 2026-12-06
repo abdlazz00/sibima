@@ -42,10 +42,11 @@ class LoginActivityRecorder
     private function record(int|string|null $userId, string $event): void
     {
         $request = request();
+        $rawIdentifier = $request->input('email', '');
 
         LoginLog::create([
             'user_id' => $userId,
-            'identifier' => $this->identifier((string) $request->input('email', '')),
+            'identifier' => $this->identifier(is_string($rawIdentifier) ? $rawIdentifier : ''),
             'event' => $event,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),

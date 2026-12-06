@@ -2,7 +2,8 @@ import { Button } from '@/Components/ui/base/buttons/button';
 import { Checkbox } from '@/Components/ui/base/checkbox/checkbox';
 import { Input } from '@/Components/ui/base/input/input';
 import AuthSplitLayout from '@/Layouts/AuthSplitLayout';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { PageProps } from '@/types';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
 
 export default function Login({
@@ -12,6 +13,7 @@ export default function Login({
     status?: string;
     canResetPassword: boolean;
 }) {
+    const { flash } = usePage<PageProps>().props;
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
         password: '',
@@ -35,6 +37,12 @@ export default function Login({
             {status && (
                 <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-3.5 text-sm font-medium text-green-700">
                     {status}
+                </div>
+            )}
+
+            {flash?.error && (
+                <div role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm font-medium text-red-700">
+                    {flash.error}
                 </div>
             )}
 
