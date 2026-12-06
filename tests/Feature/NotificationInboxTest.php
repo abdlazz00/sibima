@@ -91,3 +91,13 @@ test('a notification without a document link is listed with a null url', functio
 
     $this->actingAs($user)->get('/notifikasi')->assertInertia(fn (Assert $page) => $page->where('items.data.0.url', null));
 });
+
+test('still redirects to the target url when opening an already-read notification', function () {
+    $user = User::factory()->create();
+    $notification = makeNotification($user, 'Sudah dibaca', true, '/penerimaan-aset/1');
+
+    $this->actingAs($user)
+        ->from('/notifikasi')
+        ->post(route('notifications.read', $notification->id))
+        ->assertRedirect('/penerimaan-aset/1');
+});
