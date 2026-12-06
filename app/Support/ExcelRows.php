@@ -17,9 +17,12 @@ final class ExcelRows implements IReadFilter
 
     private int $to = 1;
 
+    private int $columns = 1;
+
     public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
     {
-        return $row >= $this->from && $row <= $this->to;
+        return $row >= $this->from && $row <= $this->to
+            && Coordinate::columnIndexFromString($columnAddress) <= $this->columns;
     }
 
     /** Jumlah baris di bawah header (baris kosong ikut terhitung). */
@@ -65,16 +68,23 @@ final class ExcelRows implements IReadFilter
     {
         $this->from = $from;
         $this->to = $to;
+        $this->columns = $columns;
 
         $xlsx = new Xlsx;
         $xlsx->setReadDataOnly(true);
         $xlsx->setReadFilter($this);
-        $xlsx->setLoadSheetsOnly([$xlsx->listWorksheetNames($path)[0]]);
+        $sheets = $xlsx->listWorksheetNames($path);
+
+        if ($sheets === []) {
+            return [];
+        }
+
+        $xlsx->setLoadSheetsOnly([$sheets[0]]);
 
         $book = $xlsx->load($path);
         $values = $book->getActiveSheet()->rangeToArray(
             'A'.$from.':'.Coordinate::stringFromColumnIndex($columns).$to,
-            null, true, false, false,
+            null, false, false, false,
         );
         $book->disconnectWorksheets();
 

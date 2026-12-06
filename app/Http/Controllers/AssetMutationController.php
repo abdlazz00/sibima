@@ -25,14 +25,15 @@ class AssetMutationController extends Controller
 {
     public function __construct(
         private readonly AssetMutationRepositoryInterface $repository,
-        private readonly AssetMutationService $service
+        private readonly AssetMutationService $service,
+        private readonly ApprovalWorkflowService $workflow,
     ) {}
 
     public function index(Request $request): Response
     {
         Gate::authorize('viewAny', AssetMutation::class);
 
-        $filters = $request->only('search', 'jenis', 'urut');
+        $filters = $request->only('search', 'jenis', 'status', 'urut');
         $mutations = $this->repository->paginateForUser($request->user(), $filters, $perPage = PerPage::resolve($request));
 
         return Inertia::render('AssetMutations/Index', [
@@ -107,23 +108,20 @@ class AssetMutationController extends Controller
             'approvalRequest.definition',
             'approvalRequest.steps',
             'approvalRequest.actions.user',
-            'photos',
         ]);
 
         $approvalRequest = $assetMutation->approvalRequest;
-
-        $workflow = app(ApprovalWorkflowService::class);
         $user = $request->user();
-        $canReassign = $approvalRequest !== null && $workflow->canReassign($user, $approvalRequest);
+        $canReassign = $approvalRequest !== null && $this->workflow->canReassign($user, $approvalRequest);
 
         return Inertia::render('AssetMutations/Show', [
             'mutation' => $assetMutation,
             'can' => [
-                'act' => $approvalRequest !== null && $workflow->canAct($user, $approvalRequest),
-                'cancel' => $approvalRequest !== null && $workflow->canCancel($user, $approvalRequest),
+                'act' => $approvalRequest !== null && $this->workflow->canAct($user, $approvalRequest),
+                'cancel' => $approvalRequest !== null && $this->workflow->canCancel($user, $approvalRequest),
                 'reassign' => $canReassign,
             ],
-            'reassignCandidates' => $canReassign ? $workflow->reassignCandidates() : [],
+            'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates($approvalRequest->created_by) : [],
         ]);
     }
 }

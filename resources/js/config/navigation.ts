@@ -1,5 +1,5 @@
 export type Role =
-    'kasubag' | 'camat' | 'admin_kecamatan' | 'admin_kelurahan' | 'lurah';
+    'super-admin' | 'kasubag' | 'camat' | 'admin_kecamatan' | 'admin_kelurahan' | 'lurah';
 
 export interface NavItem {
     label: string;
@@ -56,7 +56,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroup[] = [
             { label: 'Pengaturan Pengguna', href: '/pengaturan/users', icon: 'users', permission: 'user.view' },
             { label: 'Pengaturan Alur', href: '/pengaturan/alur', icon: 'settings', permission: 'pengaturan.alur' },
             { label: 'Pengaturan Role', href: '/pengaturan/roles', icon: 'shield', permission: 'pengaturan.role' },
-            { label: 'Log Aktivitas', href: '/pengaturan/log-aktivitas', icon: 'clock-rewind', role: 'super-admin' },
+            { label: 'Log Aktivitas', href: '/pengaturan/log-aktivitas', icon: 'clock-rewind', permission: 'pengaturan.log-aktivitas' },
         ],
     },
 ];
@@ -78,6 +78,8 @@ export function navGroupsForPermissions(permissions: string[] = [], roles: strin
 
 export function formatRole(role?: string): string {
     switch (role) {
+        case 'super-admin':
+            return 'Super Admin';
         case 'kasubag':
             return 'Kasubag';
         case 'camat':
@@ -91,7 +93,7 @@ export function formatRole(role?: string): string {
         default:
             return role
                 ? role
-                      .replace(/_/g, ' ')
+                      .replace(/[_-]+/g, ' ')
                       .replace(/\b\w/g, (c) => c.toUpperCase())
                 : 'Pengguna';
     }

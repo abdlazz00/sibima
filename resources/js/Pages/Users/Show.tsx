@@ -74,6 +74,7 @@ function InfoLine({ label, children }: { label: string; children: ReactNode }) {
 
 export default function Show({ auth, user, effectivePermissions, can }: ShowProps) {
     const [permSearch, setPermSearch] = useState('');
+    const canViewPegawai = (auth.user?.permissions ?? []).includes('pegawai.view');
 
     const directPermsSet = useMemo(() => {
         return new Set(user.direct_permissions || []);
@@ -165,7 +166,7 @@ export default function Show({ auth, user, effectivePermissions, can }: ShowProp
                                 </div>
                                 <h3 className="text-sm font-bold text-slate-900">Data Pegawai Terkait</h3>
                             </div>
-                            {user.pegawai && (
+                            {user.pegawai && canViewPegawai && (
                                 <Link href={route('pegawais.show', user.pegawai.id)} className="text-xs font-semibold text-blue-700 hover:text-blue-900">
                                     Lihat Pegawai &rarr;
                                 </Link>

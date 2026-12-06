@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class CreateSuperAdmin extends Command
@@ -26,14 +27,41 @@ class CreateSuperAdmin extends Command
             return self::FAILURE;
         }
 
+        $explicitPassword = $this->option('password');
+        $hasExplicitPassword = is_string($explicitPassword) && $explicitPassword !== '';
+
+        $validator = Validator::make(
+            [
+                'email' => $email,
+                'password' => $hasExplicitPassword ? $explicitPassword : null,
+            ],
+            [
+                'email' => ['required', 'email', 'max:255'],
+                'password' => ['nullable', 'string', 'min:8'],
+            ],
+            [
+                'email.required' => 'Alamat email wajib diisi.',
+                'email.email' => 'Format alamat email tidak valid.',
+                'email.max' => 'Alamat email maksimal 255 karakter.',
+                'password.min' => 'Password minimal 8 karakter.',
+            ],
+        );
+
+        if ($validator->fails()) {
+            foreach ($validator->errors()->all() as $message) {
+                $this->error($message);
+            }
+
+            return self::FAILURE;
+        }
+
         if (User::where('email', $email)->exists()) {
             $this->error("Email {$email} sudah terdaftar.");
 
             return self::FAILURE;
         }
 
-        $explicitPassword = $this->option('password');
-        $plainPassword = is_string($explicitPassword) && $explicitPassword !== ''
+        $plainPassword = $hasExplicitPassword
             ? $explicitPassword
             : Str::password(16);
 

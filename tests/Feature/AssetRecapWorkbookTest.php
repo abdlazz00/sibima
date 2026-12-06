@@ -2,7 +2,6 @@
 
 use App\Models\Asset;
 use App\Models\AssetCategory;
-use App\Services\AssetRecapService;
 use App\Services\AssetRecapWorkbook;
 use App\Services\ReportQuery;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -10,9 +9,8 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 function wbBuild($user, array $filters = []): Spreadsheet
 {
-    $recap = app(AssetRecapService::class)->for($user, $filters);
     $query = (new ReportQuery($user))->build('aset', $filters);
-    $response = app(AssetRecapWorkbook::class)->download($recap, $query, $filters, $user);
+    $response = app(AssetRecapWorkbook::class)->download($query, $filters, $user);
 
     ob_start();
     $response->sendContent();
@@ -93,7 +91,7 @@ it('lists every asset on Daftar Aset with 19 standardized columns and a totals r
     $rows = wbRows(wbBuild($this->camat), 'Daftar Aset');
 
     $expectedHeaders = [
-        'No', 'ID Aset', 'Kode Barang', 'No. Register', 'Nama Aset',
+        'No', 'Kode Kategori', 'Kode Barang', 'No. Register', 'Nama Aset',
         'Kategori', 'Subkategori', 'Merk/Tipe', 'Tahun Perolehan', 'Tanggal Perolehan',
         'Sumber Perolehan', 'Harga Perolehan', 'Nilai Buku', 'Kondisi', 'Status Aset',
         'Unit Kerja', 'Penanggung Jawab', 'No. Dokumen', 'Keterangan',
@@ -108,7 +106,7 @@ it('lists every asset on Daftar Aset with 19 standardized columns and a totals r
     $special = collect($data)->first(fn ($r) => $r[$heading['Nama Aset']] === '=SUM(1+1)');
     expect($special)->not->toBeNull()
         ->and($special[$heading['No. Register']])->toBe('0007')
-        ->and($special[$heading['ID Aset']])->toBe('1.3.2.05.02.04')
+        ->and($special[$heading['Kode Kategori']])->toBe('1.3.2.05.02.04')
         ->and($special[$heading['Kode Barang']])->toBe('1.3.2.05.02.04.004')
         ->and($special[$heading['Merk/Tipe']])->toBe('Informa')
         ->and($special[$heading['Tahun Perolehan']])->toEqual(2022)

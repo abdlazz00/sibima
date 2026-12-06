@@ -46,14 +46,14 @@ class ReportSheetWriter
 
         foreach ([1 => ['PEMERINTAH KOTA BATAM', 12], 2 => ['KECAMATAN SAGULUNG', 12], 3 => [$title, 14]] as $row => [$text, $size]) {
             $sheet->mergeCells("B{$row}:{$last}{$row}");
-            $sheet->setCellValueExplicit("B{$row}", $text, DataType::TYPE_STRING);
+            $this->setText($sheet, "B{$row}", $text);
             $sheet->getStyle("B{$row}")->getFont()->setBold(true)->setSize($size);
             $sheet->getRowDimension($row)->setRowHeight(20);
         }
 
         foreach ([5 => "Cakupan: {$scope}", 6 => "Filter: {$filter}", 7 => 'Dicetak: '.now()->format('d/m/Y H:i')] as $row => $text) {
             $sheet->mergeCells("A{$row}:{$last}{$row}");
-            $sheet->setCellValueExplicit("A{$row}", $text, DataType::TYPE_STRING);
+            $this->setText($sheet, "A{$row}", $text);
         }
 
         return self::FIRST_TABLE_ROW;
@@ -72,7 +72,7 @@ class ReportSheetWriter
         $lastLetter = Coordinate::stringFromColumnIndex(count($columns));
 
         foreach ($columns as $i => [$heading]) {
-            $sheet->setCellValueExplicit(Coordinate::stringFromColumnIndex($i + 1).$headerRow, $heading, DataType::TYPE_STRING);
+            $this->setText($sheet, Coordinate::stringFromColumnIndex($i + 1).$headerRow, $heading);
         }
         $sheet->getStyle("A{$headerRow}:{$lastLetter}{$headerRow}")->applyFromArray([
             'font' => ['bold' => true],
@@ -170,6 +170,18 @@ class ReportSheetWriter
         return $parts === [] ? 'Tanpa filter' : implode('; ', $parts);
     }
 
+    /** Teks yang tampak seperti formula ditandai quotePrefix agar tidak dieksekusi saat diedit; nilainya tidak diubah (DDR-11). */
+    private function setText(Worksheet $sheet, string $coordinate, string $value): void
+    {
+        $neutralize = $value !== '-' && preg_match('/^[\t\r\n ]*[=+\-@]|^[\t\r]/', $value) === 1;
+
+        $sheet->setCellValueExplicit($coordinate, $value, DataType::TYPE_STRING);
+
+        if ($neutralize) {
+            $sheet->getStyle($coordinate)->setQuotePrefix(true);
+        }
+    }
+
     /**
      * @param  list<array{0: string, 1: string}>  $columns
      * @param  list<mixed>  $cells
@@ -188,7 +200,7 @@ class ReportSheetWriter
             match ($kind) {
                 'int', 'money', 'percent', 'decimal', 'year' => $sheet->setCellValue($coordinate, $value),
                 'date' => $sheet->setCellValue($coordinate, Date::PHPToExcel($value)),
-                default => $sheet->setCellValueExplicit($coordinate, (string) $value, DataType::TYPE_STRING),
+                default => $this->setText($sheet, $coordinate, (string) $value),
             };
         }
     }

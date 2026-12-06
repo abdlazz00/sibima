@@ -45,7 +45,7 @@ export default function AuthenticatedLayout({
         usePage<PageProps>().props;
     const { url } = usePage();
     const role = auth.user?.roles?.[0] as Role | undefined;
-    const userRoles = auth.user?.roles?.map((r: any) => typeof r === 'string' ? r : r.name) ?? [];
+    const userRoles = auth.user?.roles ?? [];
     const navGroups = navGroupsForPermissions(auth.user?.permissions ?? [], userRoles);
 
     const badgeFor = (item: { href: string; badge?: string | number }) =>
@@ -83,14 +83,15 @@ export default function AuthenticatedLayout({
 
     const isItemActive = (href: string) => {
         if (href === '#' || !href) return false;
+        const path = url.split('?')[0];
         if (href === '/dashboard') {
-            return url === '/dashboard' || url === '/';
+            return path === '/dashboard' || path === '/';
         }
-        return url.startsWith(href);
+        return path === href || path.startsWith(`${href}/`);
     };
 
     const userInitials = getInitials(auth.user?.name);
-    const userRole = formatRole(role);
+    const userRole = auth.user?.role_label ?? formatRole(role);
     const unitName = auth.user?.unit?.name ?? 'Kantor Kec. Sagulung';
     const unread = notifications.unread_count;
 

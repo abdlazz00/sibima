@@ -5,6 +5,7 @@ import { Badge, BadgeWithDot } from '@/Components/ui/base/badges/badges';
 import { Button } from '@/Components/ui/base/buttons/button';
 import { Input } from '@/Components/ui/base/input/input';
 import { Select } from '@/Components/ui/base/select/select';
+import { formatRole } from '@/config/navigation';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR, KONDISI_LABEL } from '@/lib/assetReport';
 import { rupiah } from '@/lib/format';
@@ -20,17 +21,9 @@ interface ShowProps extends PageProps {
         update: boolean;
         delete: boolean;
         createUser: boolean;
+        manageAccess?: boolean;
     };
 }
-
-const ROLE_LABELS: Record<string, string> = {
-    kasubag: 'Kasubag Umum & Kepegawaian',
-    camat: 'Camat',
-    admin_kecamatan: 'Admin Kecamatan',
-    admin_kelurahan: 'Admin Kelurahan',
-    lurah: 'Lurah',
-    pegawai: 'Pegawai',
-};
 
 function getInitials(name: string): string {
     const parts = name.trim().split(/\s+/);
@@ -60,6 +53,13 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
         password_confirmation: '',
     });
 
+    const closeCreateAccountModal = () => {
+        if (createAccountForm.processing) return;
+        setIsCreateAccountOpen(false);
+        createAccountForm.reset('password', 'password_confirmation');
+        createAccountForm.clearErrors();
+    };
+
     const submitCreateAccount = (e: FormEvent) => {
         e.preventDefault();
         createAccountForm.post(route('pegawais.create-user', pegawai.id), {
@@ -67,13 +67,15 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
             onSuccess: () => {
                 setIsCreateAccountOpen(false);
                 createAccountForm.reset('password', 'password_confirmation');
+                createAccountForm.clearErrors();
             },
         });
     };
 
     const hasAccount = Boolean(pegawai.user_id);
-    const userRole = pegawai.user?.roles?.[0]?.name;
-    const formattedRole = userRole ? ROLE_LABELS[userRole] || userRole : 'Belum Ditentukan';
+    const isAccountActive = pegawai.user?.is_active !== false;
+    const primaryRole = pegawai.user?.roles?.[0];
+    const formattedRole = primaryRole?.display_name ?? (primaryRole?.name ? formatRole(primaryRole.name) : 'Belum Ditentukan');
     const isPns = pegawai.status_kepegawaian === 'pns';
     const assets = pegawai.assets ?? [];
 
@@ -104,9 +106,19 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
                             )}
                             {hasAccount && (
                                 <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-600">
-                                    <CheckCircle className="size-4 text-emerald-600" aria-hidden="true" />
-                                    <span>Akun Aktif: {pegawai.user?.email}</span>
+                                    <CheckCircle
+                                        className={`size-4 ${isAccountActive ? 'text-emerald-600' : 'text-rose-600'}`}
+                                        aria-hidden="true"
+                                    />
+                                    <span>
+                                        {isAccountActive ? 'Akun Aktif' : 'Akun Nonaktif'}: {pegawai.user?.email}
+                                    </span>
                                 </div>
+                            )}
+                            {hasAccount && can.manageAccess && (
+                                <Button color="primary-sky" size="md" iconLeading={Shield01} href={route('users.edit', pegawai.user_id as number)}>
+                                    Kelola Akses
+                                </Button>
                             )}
                             {can.update && (
                                 <Button color="primary-green" size="md" iconLeading={Edit01} href={route('pegawais.edit', pegawai.id)}>
@@ -194,8 +206,13 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
                                 </div>
                                 <dl className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-100 bg-slate-50/40 text-sm">
                                     <InfoRow label="Status Akun">
-                                        <Badge type="color" size="sm" color={hasAccount ? 'success' : 'gray'} className="rounded-sm">
-                                            {hasAccount ? 'Aktif' : 'Belum Memiliki Akun'}
+                                        <Badge
+                                            type="color"
+                                            size="sm"
+                                            color={hasAccount ? (isAccountActive ? 'success' : 'error') : 'gray'}
+                                            className="rounded-sm"
+                                        >
+                                            {hasAccount ? (isAccountActive ? 'Aktif' : 'Nonaktif') : 'Belum Memiliki Akun'}
                                         </Badge>
                                     </InfoRow>
                                     <InfoRow label="Role Login">
@@ -254,7 +271,13 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
             </div>
 
             {/* Modal: Buat Akun Login */}
-            <ModalOverlay isOpen={isCreateAccountOpen} isDismissable={!createAccountForm.processing} onOpenChange={setIsCreateAccountOpen}>
+            <ModalOverlay
+                isOpen={isCreateAccountOpen}
+                isDismissable={!createAccountForm.processing}
+                onOpenChange={(open) => {
+                    if (!open) closeCreateAccountModal();
+                }}
+            >
                 <Modal className="sm:max-w-lg">
                     <Dialog aria-labelledby="create-account-title">
                         <div className="w-full p-6">
@@ -267,7 +290,7 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
                                     size="sm"
                                     iconLeading={XClose}
                                     aria-label="Tutup"
-                                    onPress={() => setIsCreateAccountOpen(false)}
+                                    onPress={closeCreateAccountModal}
                                 />
                             </div>
 
@@ -325,7 +348,7 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
                                 />
 
                                 <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
-                                    <Button color="secondary" size="md" isDisabled={createAccountForm.processing} onPress={() => setIsCreateAccountOpen(false)}>
+                                    <Button color="secondary" size="md" isDisabled={createAccountForm.processing} onPress={closeCreateAccountModal}>
                                         Batal
                                     </Button>
                                     <Button

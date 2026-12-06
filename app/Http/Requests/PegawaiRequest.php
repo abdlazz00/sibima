@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Pegawai;
+use App\Models\Unit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,6 +22,13 @@ class PegawaiRequest extends FormRequest
     public function rules(): array
     {
         $pegawai = $this->route('pegawai');
+        $user = $this->user();
+        $accessible = $user?->accessibleUnitIds();
+        $mustValidateUnitScope = $pegawai instanceof Pegawai
+            || $user === null
+            || $user->unit_id === null
+            || $accessible === null
+            || count($accessible) > 1;
 
         return [
             'nama' => ['required', 'string', 'max:150'],
@@ -28,7 +36,22 @@ class PegawaiRequest extends FormRequest
             'pangkat_golongan' => ['nullable', 'string', 'max:100'],
             'jabatan' => ['required', 'string', 'max:150'],
             'status_kepegawaian' => ['required', Rule::in(['pns', 'pppk'])],
-            'unit_id' => ['required', 'integer', Rule::exists('units', 'id')],
+            'unit_id' => [
+                'required',
+                'integer',
+                Rule::exists('units', 'id'),
+                function (string $attribute, mixed $value, \Closure $fail) use ($user, $mustValidateUnitScope): void {
+                    if (! $mustValidateUnitScope || $user === null) {
+                        return;
+                    }
+
+                    $unit = Unit::find($value);
+
+                    if ($unit !== null && ! $user->canAccessUnit($unit)) {
+                        $fail('Anda tidak memiliki akses untuk unit kerja tersebut.');
+                    }
+                },
+            ],
             'foto_profile' => ['nullable', 'image', 'max:2048'],
             'no_hp' => ['nullable', 'string', 'max:50'],
             'email_dinas' => ['nullable', 'string', 'max:150'],

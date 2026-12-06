@@ -250,11 +250,11 @@ export default function Index({ assets, filters, categories, units, kondisiOptio
                     {/* onRowAction kosong: menekan baris atau tautan di dalamnya tidak memilih baris; seleksi hanya lewat checkbox. */}
                     <Table
                         aria-label="Daftar aset"
-                        selectionMode="multiple"
-                        selectionBehavior="toggle"
-                        onRowAction={() => {}}
-                        selectedKeys={selectedOnPage}
-                        onSelectionChange={onSelectionChange}
+                        selectionMode={can.printLabel ? 'multiple' : 'none'}
+                        selectionBehavior={can.printLabel ? 'toggle' : undefined}
+                        onRowAction={can.printLabel ? () => {} : undefined}
+                        selectedKeys={can.printLabel ? selectedOnPage : undefined}
+                        onSelectionChange={can.printLabel ? onSelectionChange : undefined}
                     >
                         <Table.Header>
                             <Table.Head id="foto" label="Foto" />

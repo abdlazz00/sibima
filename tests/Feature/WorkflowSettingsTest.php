@@ -183,6 +183,7 @@ it('resets a workflow to its defaults and logs the reset', function () {
 it('offers every role, including custom ones, as an approver and accepts a step for it', function () {
     $verifikator = Role::findOrCreate('verifikator');
     $verifikator->update(['display_name' => 'Verifikator Aset']);
+    $verifikator->givePermissionTo('persetujuan.act');
     $user = userWithRole('verifikator', $this->kec);
 
     $this->actingAs($this->superAdmin)->get(route('workflow-settings.edit', $this->penerimaan))

@@ -104,7 +104,7 @@ export default function Create({ units, allUnits, assets, pegawais, auth }: Crea
         }
 
         return allUnits.filter((u) => u.id !== originId);
-    }, [allUnits, form.data.jenis_mutasi, form.data.origin_unit_id]);
+    }, [allUnits, form.data.jenis_mutasi, form.data.origin_unit_id, sameUnit]);
 
     // Available assets from selected origin unit
     const availableAssets = useMemo(() => {
@@ -118,7 +118,7 @@ export default function Create({ units, allUnits, assets, pegawais, auth }: Crea
 
         if (!destId) return [];
         return pegawais.filter((p) => p.unit_id === destId);
-    }, [pegawais, form.data.jenis_mutasi, form.data.origin_unit_id, form.data.destination_unit_id]);
+    }, [pegawais, form.data.origin_unit_id, form.data.destination_unit_id, sameUnit]);
 
     // Handle change of mutation type
     const handleTypeChange = (newType: MutationType) => {
@@ -283,14 +283,32 @@ export default function Create({ units, allUnits, assets, pegawais, auth }: Crea
                                 items={units.map((u) => ({ id: String(u.id), label: u.name }))}
                                 selectedKey={String(form.data.origin_unit_id)}
                                 isDisabled={units.length <= 1}
+                                isInvalid={Boolean(errors.origin_unit_id)}
+                                hint={errors.origin_unit_id}
                                 onSelectionChange={(key) => {
                                     const newOriginId = Number(key);
-                                    form.setData((d) => ({
-                                        ...d,
-                                        origin_unit_id: newOriginId,
-                                        destination_unit_id: d.jenis_mutasi === 'internal' || d.jenis_mutasi === 'pengembalian' ? newOriginId : '',
-                                        items: [{ ...EMPTY_ITEM }],
-                                    }));
+                                    const nextOrigin = allUnits.find((u) => u.id === newOriginId);
+                                    const allowedTypes = (nextOrigin?.type === 'kecamatan' ? KECAMATAN_TYPES : KELURAHAN_TYPES).map((t) => t.id);
+
+                                    form.setData((d) => {
+                                        const nextType = (allowedTypes.includes(d.jenis_mutasi) ? d.jenis_mutasi : allowedTypes[0]) as MutationType;
+                                        let nextDest: string | number = '';
+
+                                        if (nextType === 'internal' || nextType === 'pengembalian') {
+                                            nextDest = newOriginId;
+                                        } else if (nextType === 'retur_kel_ke_kec') {
+                                            const kec = allUnits.find((u) => u.type === 'kecamatan');
+                                            nextDest = kec ? kec.id : '';
+                                        }
+
+                                        return {
+                                            ...d,
+                                            origin_unit_id: newOriginId,
+                                            jenis_mutasi: nextType,
+                                            destination_unit_id: nextDest,
+                                            items: [{ ...EMPTY_ITEM }],
+                                        };
+                                    });
                                 }}
                             >
                                 {(item) => <Select.Item id={item.id} label={item.label} />}
@@ -304,7 +322,14 @@ export default function Create({ units, allUnits, assets, pegawais, auth }: Crea
                                         placeholder="Pilih unit tujuan..."
                                         items={destinationOptions.map((u) => ({ id: String(u.id), label: `${u.name} (${u.type})` }))}
                                         selectedKey={form.data.destination_unit_id ? String(form.data.destination_unit_id) : null}
-                                        onSelectionChange={(key) => form.setData('destination_unit_id', String(key))}
+                                        onSelectionChange={(key) => {
+                                            const nextDest = String(key);
+                                            form.setData((d) => ({
+                                                ...d,
+                                                destination_unit_id: nextDest,
+                                                items: d.items.map((item) => ({ ...item, target_holder_id: '' })),
+                                            }));
+                                        }}
                                         isInvalid={Boolean(errors.destination_unit_id)}
                                         hint={errors.destination_unit_id}
                                     >
@@ -369,7 +394,9 @@ export default function Create({ units, allUnits, assets, pegawais, auth }: Crea
                                         {(item) => {
                                             const idx = form.data.items.indexOf(item);
                                             const selectedAsset = assets.find((a) => a.id === Number(item.asset_id))!;
+                                            const assetError = errors[`items.${idx}.asset_id`];
                                             const holderError = errors[`items.${idx}.target_holder_id`];
+                                            const noteError = errors[`items.${idx}.catatan`];
 
                                             return (
                                                 <Table.Row id={selectedAsset.id}>
@@ -380,6 +407,7 @@ export default function Create({ units, allUnits, assets, pegawais, auth }: Crea
                                                             {String(selectedAsset.nomor_register).padStart(4, '0')}
                                                             {selectedAsset.merk_type && <> • {selectedAsset.merk_type}</>}
                                                         </span>
+                                                        {assetError && <span className="mt-1 block text-xs font-medium text-red-600">{assetError}</span>}
                                                     </Table.Cell>
                                                     <Table.Cell className="whitespace-nowrap text-xs">
                                                         {selectedAsset.current_holder ? (
@@ -414,6 +442,8 @@ export default function Create({ units, allUnits, assets, pegawais, auth }: Crea
                                                             placeholder="Catatan kondisi/kelengkapan..."
                                                             value={item.catatan}
                                                             onChange={(v) => updateItem(idx, 'catatan', v)}
+                                                            isInvalid={Boolean(noteError)}
+                                                            hint={noteError}
                                                         />
                                                     </Table.Cell>
                                                     <Table.Cell>

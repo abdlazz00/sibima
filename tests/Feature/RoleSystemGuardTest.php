@@ -33,7 +33,17 @@ it('refuses to strip the permissions that keep super-admin able to manage access
     expect($this->superAdminRole->fresh()->hasPermissionTo('pengaturan.role'))->toBeTrue();
 });
 
-it('lets the super-admin unit scope be narrowed because the scope is not what keeps access manageable', function () {
+it('refuses to narrow super-admin unit scope when it is the sole global access manager, and allows it once another global holder exists', function () {
+    $this->actingAs($this->superAdmin)
+        ->put(route('roles.update', $this->superAdminRole), rsgPayload(['unit_scope' => 'binaan', 'permissions' => $this->all]))
+        ->assertSessionHasErrors('unit_scope');
+
+    expect($this->superAdminRole->fresh()->unit_scope)->toBe('all');
+
+    $backupRole = Role::create(['name' => 'cadangan_global', 'display_name' => 'Cadangan Global', 'unit_scope' => 'all', 'is_system' => false]);
+    $backupRole->givePermissionTo('pengaturan.role', 'user.manage-access');
+    User::factory()->create()->assignRole($backupRole);
+
     $this->actingAs($this->superAdmin)
         ->put(route('roles.update', $this->superAdminRole), rsgPayload(['unit_scope' => 'binaan', 'permissions' => $this->all]))
         ->assertSessionHasNoErrors();

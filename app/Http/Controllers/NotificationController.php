@@ -34,8 +34,11 @@ class NotificationController extends Controller
 
     public function markRead(Request $request, string $notification): RedirectResponse
     {
-        $found = $request->user()->unreadNotifications()->where('id', $notification)->first();
-        $found?->markAsRead();
+        $found = $request->user()->notifications()->where('id', $notification)->first();
+
+        if ($found !== null && $found->read_at === null) {
+            $found->markAsRead();
+        }
 
         $url = $found?->data['url'] ?? null;
 

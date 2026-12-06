@@ -30,7 +30,7 @@ export default function ResetPassword({
     if (errors.email) {
         return (
             <AuthSplitLayout>
-                <Head title="Tautan Tidak Berlaku - SIBIMA" />
+                <Head title="Tautan Tidak Berlaku" />
 
                 <h1 className="mb-4 text-[28px] font-bold tracking-tight text-gray-900">
                     Tautan Tidak Berlaku
@@ -59,7 +59,7 @@ export default function ResetPassword({
 
     return (
         <AuthSplitLayout>
-            <Head title="Atur Ulang Kata Sandi - SIBIMA" />
+            <Head title="Atur Ulang Kata Sandi" />
 
             <h1 className="mb-2 text-[28px] font-bold tracking-tight text-gray-900">
                 Atur Ulang Kata Sandi

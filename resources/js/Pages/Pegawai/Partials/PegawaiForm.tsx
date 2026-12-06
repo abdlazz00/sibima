@@ -5,7 +5,7 @@ import { RadioButton, RadioGroup } from '@/Components/ui/base/radio-buttons/radi
 import { Select } from '@/Components/ui/base/select/select';
 import { InertiaFormProps } from '@inertiajs/react';
 import { Camera01, XClose } from '@untitledui/icons';
-import { ChangeEvent, FormEvent, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
 
 export type PegawaiFormData = {
     nama: string;
@@ -56,7 +56,7 @@ const PANGKAT_OPTIONS = [
     'Pembina Utama (IV/e)',
 ];
 
-const pangkatItems = [
+const BASE_PANGKAT_ITEMS = [
     { id: NONE, label: 'Tanpa pangkat' },
     ...PANGKAT_OPTIONS.map((pangkat) => ({ id: pangkat, label: pangkat })),
 ];
@@ -65,6 +65,13 @@ export default function PegawaiForm({ form, units, existingPhotoUrl, submitLabel
     const { data, setData, processing, errors } = form;
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
+    const pangkatItems = useMemo(() => {
+        if (!data.pangkat_golongan || PANGKAT_OPTIONS.includes(data.pangkat_golongan)) {
+            return BASE_PANGKAT_ITEMS;
+        }
+        return [...BASE_PANGKAT_ITEMS, { id: data.pangkat_golongan, label: data.pangkat_golongan }];
+    }, [data.pangkat_golongan]);
 
     const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -105,7 +112,7 @@ export default function PegawaiForm({ form, units, existingPhotoUrl, submitLabel
                                 type="file"
                                 ref={fileInputRef}
                                 onChange={handlePhotoChange}
-                                accept="image/jpeg,image/png,image/jpg"
+                                accept="image/jpeg,image/png,image/jpg,image/webp"
                                 className="hidden"
                             />
 
@@ -142,7 +149,7 @@ export default function PegawaiForm({ form, units, existingPhotoUrl, submitLabel
                                     <span className="mt-4 text-sm font-semibold text-slate-800 group-hover:text-blue-700">
                                         Klik untuk unggah foto
                                     </span>
-                                    <span className="mt-1 text-xs text-slate-500">Format JPG/PNG, maks. 2MB</span>
+                                    <span className="mt-1 text-xs text-slate-500">Format JPG/PNG/WebP, maks. 2MB</span>
                                 </button>
                             )}
 
@@ -245,6 +252,7 @@ export default function PegawaiForm({ form, units, existingPhotoUrl, submitLabel
                         <Select
                             label="Unit Kerja"
                             isRequired
+                            isDisabled={units.length <= 1}
                             placeholder="Pilih unit kerja penugasan"
                             items={units.map((unit) => ({
                                 id: String(unit.id),

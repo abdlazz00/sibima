@@ -11,10 +11,25 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 class AssetRequest extends Model implements Approvable, HandlesApprovalOutcome
 {
-    use HasFactory;
+    use HasFactory, LogsActivity;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('permohonan')
+            ->logOnly([
+                'nomor_permohonan', 'jenis', 'pegawai_id', 'unit_id', 'category_id',
+                'jumlah', 'keterangan', 'status', 'mutation_id', 'fulfilled_by',
+                'fulfilled_at', 'catatan_penutupan',
+            ])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
 
     protected $fillable = [
         'nomor_permohonan', 'jenis', 'pegawai_id', 'unit_id', 'category_id', 'jumlah', 'keterangan',

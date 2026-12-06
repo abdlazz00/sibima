@@ -5,10 +5,10 @@ import { Button } from '@/Components/ui/base/buttons/button';
 import { Label } from '@/Components/ui/base/input/label';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { PageProps } from '@/types';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
 import { Download01, UploadCloud02 } from '@untitledui/icons';
 import { FileTrigger } from 'react-aria-components';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 
 interface Batch {
     id: number;
@@ -84,17 +84,18 @@ function Stat({ label, value }: { label: string; value: number }) {
     );
 }
 
+function BatchPoller() {
+    usePoll(2000, { only: ['batch', 'preview', 'riwayat'] });
+    return null;
+}
+
 export default function Index({ modul, label, batch, preview, riwayat, maxKb, maxRows }: Props) {
     const form = useForm<{ berkas: File | null }>({ berkas: null });
     const [confirming, setConfirming] = useState(false);
     const active = batch !== null && (batch.status === 'memeriksa' || batch.status === 'memproses');
-    const percent = batch && batch.total_baris > 0 ? Math.min(100, Math.round((batch.progres / batch.total_baris) * 100)) : 0;
-
-    useEffect(() => {
-        if (!active) return;
-        const timer = setInterval(() => router.reload({ only: ['batch', 'preview', 'riwayat'] }), 2000);
-        return () => clearInterval(timer);
-    }, [active]);
+    // fase commit hanya memproses baris baru, jadi penyebutnya jumlah_baru, bukan total_baris
+    const progressTotal = batch ? (batch.status === 'memproses' ? Math.max(1, batch.jumlah_baru) : Math.max(1, batch.total_baris)) : 1;
+    const percent = batch ? Math.min(100, Math.round((batch.progres / progressTotal) * 100)) : 0;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -106,6 +107,7 @@ export default function Index({ modul, label, batch, preview, riwayat, maxKb, ma
     return (
         <AuthenticatedLayout>
             <Head title={`Impor ${label}`} />
+            {active && <BatchPoller />}
 
             <div className="space-y-6">
                 <div className="space-y-1">
@@ -160,7 +162,7 @@ export default function Index({ modul, label, batch, preview, riwayat, maxKb, ma
                                     <div className="h-2 bg-blue-800 transition-all" style={{ width: `${percent}%` }} />
                                 </div>
                                 <p className="mt-1 text-xs tabular-nums text-slate-500">
-                                    {batch.progres.toLocaleString('id-ID')} / {batch.total_baris.toLocaleString('id-ID')} baris
+                                    {batch.progres.toLocaleString('id-ID')} / {progressTotal.toLocaleString('id-ID')} baris
                                 </p>
                             </div>
                         )}

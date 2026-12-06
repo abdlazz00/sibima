@@ -12,7 +12,7 @@ import { useState } from 'react';
 interface ShowProps extends PageProps {
     asset: Asset;
     kondisiOptions: { value: string; label: string }[];
-    can: { update: boolean };
+    can: { update: boolean; printLabel: boolean };
     qr: string;
 }
 
@@ -75,9 +75,11 @@ export default function Show({ asset, kondisiOptions, can, qr }: ShowProps) {
                     }
                     actions={
                         <>
-                            <Button color="primary-violet" size="md" iconLeading={Printer} onPress={() => setShowPrintModal(true)}>
-                                Cetak Label QR
-                            </Button>
+                            {can.printLabel && (
+                                <Button color="primary-violet" size="md" iconLeading={Printer} onPress={() => setShowPrintModal(true)}>
+                                    Cetak Label QR
+                                </Button>
+                            )}
                             {can.update && (
                                 <Button color="primary-green" size="md" iconLeading={Edit01} href={route('assets.edit', asset.id)}>
                                     Edit Data

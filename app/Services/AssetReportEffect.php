@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\WorkflowEffect;
 use App\Enums\AssetReportStatus;
+use App\Enums\AssetStatus;
 use App\Enums\Kondisi;
 use App\Models\Asset;
 use App\Models\AssetReport;
@@ -20,13 +21,23 @@ class AssetReportEffect implements WorkflowEffect
         }
 
         DB::transaction(function () use ($approvable) {
-            $asset = Asset::whereKey($approvable->asset_id)->lockForUpdate()->first();
+            $lockedReport = AssetReport::whereKey($approvable->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedReport->status !== AssetReportStatus::Pending) {
+                throw new InvalidArgumentException('Laporan ini sudah diproses dan tidak lagi menunggu persetujuan.');
+            }
+
+            $asset = Asset::whereKey($lockedReport->asset_id)->lockForUpdate()->first();
 
             if ($asset === null) {
                 throw new InvalidArgumentException('Aset pada laporan ini sudah tidak ditemukan.');
             }
 
-            if ($asset->unit_id !== $approvable->unit_id) {
+            if ($asset->status !== AssetStatus::Aktif) {
+                throw new InvalidArgumentException('Aset sedang dalam proses mutasi sehingga laporan rusak/hilang tidak dapat diterapkan.');
+            }
+
+            if ($asset->unit_id !== $lockedReport->unit_id) {
                 throw new InvalidArgumentException('Aset sudah berpindah unit; ajukan laporan baru dari unit pemilik.');
             }
 
@@ -34,24 +45,25 @@ class AssetReportEffect implements WorkflowEffect
                 throw new InvalidArgumentException('Aset ini sudah berkondisi hilang, laporan tidak dapat diterapkan.');
             }
 
-            if ($approvable->kondisi_baru->severity() <= $asset->kondisi->severity()) {
+            if ($lockedReport->kondisi_baru->severity() <= $asset->kondisi->severity()) {
                 throw new InvalidArgumentException(
-                    "Kondisi aset sekarang ({$asset->kondisi->label()}) sudah sama atau lebih buruk dari kondisi pada laporan ({$approvable->kondisi_baru->label()})."
+                    "Kondisi aset sekarang ({$asset->kondisi->label()}) sudah sama atau lebih buruk dari kondisi pada laporan ({$lockedReport->kondisi_baru->label()})."
                 );
             }
 
-            $asset->update(['kondisi' => $approvable->kondisi_baru]);
+            $asset->update(['kondisi' => $lockedReport->kondisi_baru]);
 
             $asset->histories()->create([
-                'event' => 'laporan_'.$approvable->jenis->value,
+                'event' => 'laporan_'.$lockedReport->jenis->value,
                 'unit_id' => $asset->unit_id,
                 'current_holder_id' => $asset->current_holder_id,
                 'kondisi' => $asset->kondisi,
-                'user_id' => auth()->id() ?? $approvable->created_by,
-                'keterangan' => $approvable->kronologi,
+                'user_id' => auth()->id() ?? $lockedReport->created_by,
+                'keterangan' => $lockedReport->kronologi,
             ]);
 
-            $approvable->update(['status' => AssetReportStatus::Approved]);
+            $lockedReport->update(['status' => AssetReportStatus::Approved]);
+            $approvable->setRawAttributes($lockedReport->getAttributes());
         });
     }
 }

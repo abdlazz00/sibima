@@ -65,10 +65,12 @@ it('creates a hilang report without photos, forcing kondisi_baru to hilang, and 
         ->and($second->nomor_laporan)->toBe('LP/'.now()->year.'/0002');
 });
 
-it('still allows reporting an asset that is dalam_proses', function () {
+it('refuses reporting an asset that is dalam_proses (DDR-07)', function () {
     $this->asset->update(['status' => AssetStatus::DalamProses]);
 
-    expect($this->service->create(reportData($this), [photo()], $this->admin))->toBeInstanceOf(AssetReport::class);
+    expect(fn () => $this->service->create(reportData($this), [photo()], $this->admin))
+        ->toThrow(InvalidArgumentException::class);
+    expect(AssetReport::count())->toBe(0);
 });
 
 it('refuses invalid reports and creates nothing', function (string $case) {

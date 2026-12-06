@@ -14,13 +14,10 @@ class AssetRecapWorkbook
 {
     public function __construct(private readonly ReportSheetWriter $writer) {}
 
-    /**
-     * @param  array<string, mixed>  $recap
-     * @param  array<string, mixed>  $filters
-     */
-    public function download(array $recap, Builder $query, array $filters, User $user): StreamedResponse
+    /** @param  array<string, mixed>  $filters */
+    public function download(Builder $query, array $filters, User $user): StreamedResponse
     {
-        $spreadsheet = $this->build($recap, $query, $filters, $user);
+        $spreadsheet = $this->build($query, $filters, $user);
 
         return response()->streamDownload(
             fn () => (new Xlsx($spreadsheet))->save('php://output'),
@@ -29,11 +26,8 @@ class AssetRecapWorkbook
         );
     }
 
-    /**
-     * @param  array<string, mixed>  $recap
-     * @param  array<string, mixed>  $filters
-     */
-    private function build(array $recap, Builder $query, array $filters, User $user): Spreadsheet
+    /** @param  array<string, mixed>  $filters */
+    private function build(Builder $query, array $filters, User $user): Spreadsheet
     {
         $spreadsheet = new Spreadsheet;
         $scope = $this->writer->scopeLabel($user, $filters);
@@ -42,17 +36,16 @@ class AssetRecapWorkbook
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Daftar Aset');
 
-        $this->daftar($sheet, $recap, $query, $scope, $filter);
+        $this->daftar($sheet, $query, $scope, $filter);
 
         return $spreadsheet;
     }
 
-    /** @param  array<string, mixed>  $recap */
-    private function daftar(Worksheet $sheet, array $recap, Builder $query, string $scope, string $filter): void
+    private function daftar(Worksheet $sheet, Builder $query, string $scope, string $filter): void
     {
         $columns = [
             ['No', 'int'],
-            ['ID Aset', 'text'],
+            ['Kode Kategori', 'text'],
             ['Kode Barang', 'text'],
             ['No. Register', 'text'],
             ['Nama Aset', 'text'],
@@ -73,8 +66,12 @@ class AssetRecapWorkbook
         ];
 
         $rows = [];
+        $totalPerolehan = 0.0;
+        $totalBuku = 0.0;
         foreach ($query->get() as $index => $a) {
             /** @var Asset $a */
+            $totalPerolehan += (float) $a->nilai_perolehan;
+            $totalBuku += (float) $a->nilai_buku;
             $rows[] = [
                 $index + 1,
                 $a->category?->code ?? $a->category?->formatted_code ?? '-',
@@ -101,8 +98,8 @@ class AssetRecapWorkbook
         $start = $this->writer->kop($sheet, 'Daftar Aset', $scope, $filter, count($columns));
         $total = array_fill(0, count($columns), null);
         $total[1] = 'TOTAL';
-        $total[11] = $recap['ringkasan']['nilai_perolehan'];
-        $total[12] = $recap['ringkasan']['nilai_buku'];
+        $total[11] = $totalPerolehan;
+        $total[12] = $totalBuku;
 
         $this->writer->table($sheet, $start, $columns, $rows, $total, [], true);
     }

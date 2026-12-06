@@ -20,6 +20,11 @@ export default function EditNameDialog({ name, email, onClose }: { name: string;
                 isInvalid={Boolean(form.errors.name)}
                 hint={form.errors.name}
             />
+            {form.errors.email && (
+                <p role="alert" className="mt-2 text-xs text-red-600">
+                    {form.errors.email}
+                </p>
+            )}
         </FormDialog>
     );
 }

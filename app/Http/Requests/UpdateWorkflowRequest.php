@@ -74,8 +74,14 @@ class UpdateWorkflowRequest extends FormRequest
             return;
         }
 
-        if (! User::role($role)->exists()) {
-            $validator->errors()->add("steps.$i.approver_role", "Belum ada user dengan role {$role}, pengajuan bisa macet.");
+        $hasActiveApprover = User::where('is_active', true)
+            ->whereHas('roles', fn ($q) => $q->where('name', $role))
+            ->with(['roles.permissions', 'permissions'])
+            ->get()
+            ->contains(fn (User $u) => $u->can('persetujuan.act'));
+
+        if (! $hasActiveApprover) {
+            $validator->errors()->add("steps.$i.approver_role", "Belum ada user aktif dengan role {$role} yang memiliki izin Setujui / Tolak.");
         }
 
         $scope = $step['unit_scope'] ?? 'none';
@@ -93,9 +99,12 @@ class UpdateWorkflowRequest extends FormRequest
     private function checkUserStep(Validator $validator, int $i, array $step): void
     {
         $id = $step['approver_user_id'] ?? null;
+        $user = $id !== null
+            ? User::whereKey($id)->where('is_active', true)->has('roles')->with(['roles.permissions', 'permissions'])->first()
+            : null;
 
-        if ($id === null || ! User::whereKey($id)->has('roles')->exists()) {
-            $validator->errors()->add("steps.$i.approver_user_id", 'Pilih user yang memiliki akun dengan role yang valid.');
+        if ($user === null || ! $user->can('persetujuan.act')) {
+            $validator->errors()->add("steps.$i.approver_user_id", 'Pilih user aktif yang memiliki role valid dan izin Setujui / Tolak.');
         }
     }
 }

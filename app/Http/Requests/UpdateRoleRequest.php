@@ -43,14 +43,21 @@ class UpdateRoleRequest extends FormRequest
                 return;
             }
 
-            if (! $this->user()->covers($this->input('permissions', []), $this->input('unit_scope'))) {
+            $incomingPermissions = $this->has('permissions')
+                ? ($this->input('permissions') ?? [])
+                : $role->permissions->pluck('name')->all();
+            $incomingScope = (string) $this->input('unit_scope', $role->unit_scope);
+
+            if (! $this->user()->covers($incomingPermissions, $incomingScope)) {
                 $validator->errors()->add('permissions', 'Izin atau cakupan unit melebihi milik Anda.');
             }
 
-            if ($this->has('permissions')
-                && AccessGuard::others([])->isNotEmpty()
-                && ! AccessGuard::survivesRoleEdit($role, $this->input('permissions', []))) {
-                $validator->errors()->add('permissions', AccessGuard::MESSAGE);
+            if (AccessGuard::others([])->isNotEmpty()
+                && ! AccessGuard::survivesRoleEdit($role, $incomingPermissions, $incomingScope)) {
+                $errorKey = ! AccessGuard::survivesRoleEdit($role, $incomingPermissions, $role->unit_scope)
+                    ? 'permissions'
+                    : 'unit_scope';
+                $validator->errors()->add($errorKey, AccessGuard::MESSAGE);
             }
         }];
     }

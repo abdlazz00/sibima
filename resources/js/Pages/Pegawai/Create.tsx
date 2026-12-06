@@ -7,9 +7,12 @@ import { FormEvent } from 'react';
 
 interface CreateProps extends PageProps {
     units: UnitOption[];
+    defaultUnitId?: number | null;
 }
 
-export default function Create({ units }: CreateProps) {
+export default function Create({ auth, units, defaultUnitId }: CreateProps) {
+    const initialUnitId = defaultUnitId ?? auth.user?.unit?.id ?? units[0]?.id;
+
     const form = useForm<PegawaiFormData>({
         nama: '',
         nip: '',
@@ -18,7 +21,7 @@ export default function Create({ units }: CreateProps) {
         email_dinas: '',
         pangkat_golongan: '',
         jabatan: '',
-        unit_id: units[0]?.id ? String(units[0].id) : '',
+        unit_id: initialUnitId ? String(initialUnitId) : '',
         foto_profile: null,
     });
 

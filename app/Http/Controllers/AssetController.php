@@ -59,17 +59,22 @@ class AssetController extends Controller
         return Inertia::render('Assets/Show', [
             'asset' => $asset,
             'kondisiOptions' => Kondisi::options(),
-            'can' => ['update' => $request->user()->can('update', $asset)],
+            'can' => [
+                'update' => $request->user()->can('update', $asset),
+                'printLabel' => $request->user()->can('aset.print-label'),
+            ],
             'qr' => $this->qr->forAsset($asset),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         Gate::authorize('create', Asset::class);
 
         return Inertia::render('Assets/Create', [
             'categories' => $this->categories->tree(),
+            'units' => $this->units->accessibleBy($request->user()),
+            'defaultUnitId' => $request->user()->unit_id,
             'kondisiOptions' => Kondisi::options(),
             'maxPhotos' => StoreAssetRequest::MAX_PHOTOS,
         ]);

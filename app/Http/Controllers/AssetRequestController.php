@@ -41,7 +41,8 @@ class AssetRequestController extends Controller
 
         $user = $request->user();
         $unitIds = $user->accessibleUnitIds();
-        $canSeeBinaan = $user->unit?->isKecamatan() || in_array($user->resolveUnitScope(), ['binaan', 'all'], true);
+        $canSeeBinaan = ($user->unit?->isKecamatan() && $user->can('permohonan.fulfill'))
+            || in_array($user->resolveUnitScope(), ['binaan', 'all'], true);
         $binaanIds = $canSeeBinaan && $user->unit_id !== null
             ? Unit::where('parent_id', $user->unit_id)->pluck('id')->all()
             : [];
@@ -75,10 +76,13 @@ class AssetRequestController extends Controller
         Gate::authorize('create', AssetRequest::class);
 
         $user = $request->user();
+        $unitIds = $user->accessibleUnitIds();
 
         return Inertia::render('AssetRequests/Create', [
-            'pegawais' => Pegawai::whereIn('unit_id', $user->accessibleUnitIds() ?? [])
-                ->orderBy('nama')->get(['id', 'nama', 'jabatan']),
+            'pegawais' => Pegawai::query()
+                ->when($unitIds !== null, fn (Builder $q) => $q->whereIn('unit_id', $unitIds))
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'jabatan']),
             'categories' => AssetCategory::whereNotNull('parent_id')->orderBy('name')->get(['id', 'name']),
             'canUnit' => $user->can('permohonan.create') && ($user->unit?->isKelurahan() ?? false),
         ]);
@@ -125,7 +129,7 @@ class AssetRequestController extends Controller
                 'fulfill' => $canFulfill,
                 'close' => $canClose,
             ],
-            'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates() : [],
+            'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates($approval->created_by) : [],
             'eligibleAssets' => $canFulfill
                 ? $this->requests->eligibleAssets($assetRequest)->map(fn ($a) => [
                     'id' => $a->id,

@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\AssetRequestType;
 use App\Models\AssetRequest;
 use App\Models\User;
+use App\Services\ApprovalWorkflowService;
 use App\Services\AssetRequestService;
 
 class AssetRequestPolicy
@@ -16,18 +17,28 @@ class AssetRequestPolicy
 
     public function view(User $user, AssetRequest $request): bool
     {
-        if ($user->canAccessUnit($request->unit)) {
+        if ($user->can('permohonan.view') && $user->canAccessUnit($request->unit)) {
             return true;
         }
 
-        return $request->jenis === AssetRequestType::Unit
+        if ($request->jenis === AssetRequestType::Unit
             && $user->can('permohonan.fulfill')
-            && $request->unit->parent_id === $user->unit_id;
+            && $user->unit_id !== null
+            && $request->unit->parent_id === $user->unit_id) {
+            return true;
+        }
+
+        if ($request->created_by === $user->id && $user->can('permohonan.create')) {
+            return true;
+        }
+
+        return app(ApprovalWorkflowService::class)->canInspect($user, $request->approvalRequest);
     }
 
     public function create(User $user): bool
     {
-        return $user->can('permohonan.create') && $user->unit_id !== null;
+        return $user->can('permohonan.create')
+            && ($user->unit_id !== null || $user->accessibleUnitIds() === null);
     }
 
     public function fulfill(User $user, AssetRequest $request): bool

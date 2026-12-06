@@ -19,6 +19,7 @@ export default function PrintLabelModal({ assetIds, onClose }: PrintLabelModalPr
     const [size, setSize] = useState<LabelSize>('kecil');
     const [popupBlocked, setPopupBlocked] = useState(false);
     const [printUrl, setPrintUrl] = useState<string | null>(null);
+    const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
 
     const isExceeded = assetIds.length > 99;
@@ -27,6 +28,8 @@ export default function PrintLabelModal({ assetIds, onClose }: PrintLabelModalPr
     const print = async () => {
         if (isExceeded || isZero || isLoading) return;
         setIsLoading(true);
+        setErrorMessage(null);
+        setPopupBlocked(false);
 
         const win = window.open('about:blank', '_blank');
 
@@ -46,7 +49,28 @@ export default function PrintLabelModal({ assetIds, onClose }: PrintLabelModalPr
             });
 
             if (!res.ok) {
-                throw new Error('Gagal menyiapkan tiket cetak');
+                if (win && !win.closed) {
+                    win.close();
+                }
+
+                let message = 'Gagal menyiapkan tiket cetak label.';
+                try {
+                    const body = await res.json();
+                    if (typeof body?.message === 'string' && body.message.trim() !== '') {
+                        message = body.message;
+                    }
+                } catch {
+                    // abaikan body non-JSON
+                }
+
+                if (res.status === 403) {
+                    message = 'Anda tidak memiliki izin untuk mencetak label aset ini.';
+                } else if (res.status === 419) {
+                    message = 'Sesi kedaluwarsa. Muat ulang halaman lalu coba kembali.';
+                }
+
+                setErrorMessage(message);
+                return;
             }
 
             const data = await res.json();
@@ -133,6 +157,12 @@ export default function PrintLabelModal({ assetIds, onClose }: PrintLabelModalPr
                                 </label>
                             ))}
                         </fieldset>
+
+                        {errorMessage && (
+                            <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+                                {errorMessage}
+                            </div>
+                        )}
 
                         {popupBlocked && printUrl && (
                             <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">

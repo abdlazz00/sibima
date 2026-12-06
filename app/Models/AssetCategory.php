@@ -48,6 +48,10 @@ class AssetCategory extends Model
     {
         static::saving(function (AssetCategory $category) {
             if ($category->parent_id === null) {
+                if ($category->exists && $category->getOriginal('parent_id') !== null && $category->isReferenced()) {
+                    throw new InvalidArgumentException('Subkategori yang sudah digunakan tidak dapat dijadikan kategori utama.');
+                }
+
                 return;
             }
 
@@ -80,6 +84,23 @@ class AssetCategory extends Model
     public function assets(): HasMany
     {
         return $this->hasMany(Asset::class, 'category_id');
+    }
+
+    public function beritaAcaraItems(): HasMany
+    {
+        return $this->hasMany(BeritaAcaraItem::class, 'category_id');
+    }
+
+    public function assetRequests(): HasMany
+    {
+        return $this->hasMany(AssetRequest::class, 'category_id');
+    }
+
+    public function isReferenced(): bool
+    {
+        return $this->assets()->exists()
+            || $this->beritaAcaraItems()->exists()
+            || $this->assetRequests()->exists();
     }
 
     public function isSubcategory(): bool

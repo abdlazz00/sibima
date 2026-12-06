@@ -55,6 +55,8 @@ export default function Create({ assets, kondisiOptions }: CreateProps) {
         }));
     }, [assets]);
 
+    const selectedIds = useMemo(() => (form.data.asset_id ? [Number(form.data.asset_id)] : []), [form.data.asset_id]);
+
     const asset = assets.find((a) => String(a.id) === form.data.asset_id);
     const photoError = Object.entries(form.errors).find(([key]) => key.startsWith('photos'))?.[1];
     const isRusak = form.data.jenis === 'rusak';
@@ -226,12 +228,11 @@ export default function Create({ assets, kondisiOptions }: CreateProps) {
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
                 assets={selectableAssets}
-                selectedIds={form.data.asset_id ? [Number(form.data.asset_id)] : []}
+                selectedIds={selectedIds}
                 onConfirm={(confirmed) => {
                     if (confirmed.length > 0) {
                         form.setData('asset_id', String(confirmed[0].id));
                     }
-                    setIsModalOpen(false);
                 }}
                 mode="single"
                 title="Pilih Aset yang Dilaporkan"

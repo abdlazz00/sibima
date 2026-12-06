@@ -38,6 +38,10 @@ class PegawaiImporter extends Importer
         $hp = $this->optional($row, 'No. HP', 50, $errors);
         $email = $this->optional($row, 'Email Dinas', 150, $errors);
 
+        if ($email !== '' && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->err($errors, 'Email Dinas', 'Format email dinas tidak valid.');
+        }
+
         if ($status !== '' && ! in_array($status, ['pns', 'pppk'], true)) {
             $this->err($errors, 'Status Kepegawaian', 'Status harus PNS atau PPPK.');
         }

@@ -10,6 +10,7 @@ import { Tabs } from '@/Components/ui/application/tabs/tabs';
 import { Badge } from '@/Components/ui/base/badges/badges';
 import { Button } from '@/Components/ui/base/buttons/button';
 import { Select } from '@/Components/ui/base/select/select';
+import { formatRole } from '@/config/navigation';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_COLOR } from '@/lib/chartColors';
 import { rupiah, sapaan, tanggalLengkap, tanggalSingkat } from '@/lib/format';
@@ -72,9 +73,10 @@ function StatusBadge({ status }: { status: Transaksi['status'] }) {
 export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
     const [activeTab, setActiveTab] = useState<TabKey>('semua');
 
-    const role = auth.user?.roles?.[0] ?? '';
+    const roleLabel = auth.user?.role_label ?? formatRole(auth.user?.roles?.[0]);
     const permissions = auth.user?.permissions ?? [];
     const hasApprovalInbox = permissions.includes('persetujuan.view') && permissions.includes('persetujuan.act');
+    const canViewAssets = permissions.includes('aset.view');
     const total = d.totals.jumlah_aset;
     const baik = d.per_kondisi.baik;
     const bermasalah = d.per_kondisi.rusak_ringan + d.per_kondisi.rusak_berat + d.per_kondisi.hilang;
@@ -132,14 +134,42 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
 
     const actions = candidateActions.filter((a) => permissions.includes(a.permission)).slice(0, 4);
 
-    const queueCandidates: { label: string; value: number; href: string; permission: string; icon: ComponentType<{ className?: string }>; tone: Tone }[] = [
-        { label: 'Persetujuan menunggu saya', value: d.antrean.persetujuan_menunggu, href: route('persetujuan.index'), permission: 'persetujuan.view', icon: Inbox01, tone: 'amber' },
-        { label: 'Permohonan menunggu pemenuhan', value: d.antrean.permohonan_menunggu_pemenuhan, href: '/asset-requests?menunggu_pemenuhan=1', permission: 'permohonan.view', icon: Send01, tone: 'blue' },
-        { label: 'Laporan rusak/hilang pending', value: d.antrean.laporan_pending, href: '/asset-reports?status=pending', permission: 'laporan-insiden.view', icon: AlertTriangle, tone: 'red' },
-        { label: 'Mutasi pending', value: d.antrean.mutasi_pending, href: '/asset-mutations', permission: 'mutasi.view', icon: SwitchHorizontal01, tone: 'violet' },
+    const queueCandidates: { label: string; value: number; href: string; visible: boolean; icon: ComponentType<{ className?: string }>; tone: Tone }[] = [
+        {
+            label: 'Persetujuan menunggu saya',
+            value: d.antrean.persetujuan_menunggu,
+            href: route('persetujuan.index'),
+            visible: hasApprovalInbox,
+            icon: Inbox01,
+            tone: 'amber',
+        },
+        {
+            label: 'Permohonan menunggu pemenuhan',
+            value: d.antrean.permohonan_menunggu_pemenuhan,
+            href: '/asset-requests?menunggu_pemenuhan=1',
+            visible: permissions.includes('permohonan.view') && permissions.includes('permohonan.fulfill'),
+            icon: Send01,
+            tone: 'blue',
+        },
+        {
+            label: 'Laporan rusak/hilang pending',
+            value: d.antrean.laporan_pending,
+            href: '/asset-reports?status=pending',
+            visible: permissions.includes('laporan-insiden.view'),
+            icon: AlertTriangle,
+            tone: 'red',
+        },
+        {
+            label: 'Mutasi pending',
+            value: d.antrean.mutasi_pending,
+            href: '/asset-mutations?status=pending',
+            visible: permissions.includes('mutasi.view'),
+            icon: SwitchHorizontal01,
+            tone: 'violet',
+        },
     ];
 
-    const queue = queueCandidates.filter((q) => permissions.includes(q.permission));
+    const queue = queueCandidates.filter((q) => q.visible);
 
     return (
         <AuthenticatedLayout>
@@ -154,7 +184,7 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
                             </h1>
                             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-base text-blue-100">
                                 <span>
-                                    Login sebagai <strong className="text-white">{role}</strong>
+                                    Login sebagai <strong className="text-white">{roleLabel}</strong>
                                 </span>
                                 <span aria-hidden="true">·</span>
                                 <span>{auth.user?.unit?.name ?? 'Kecamatan Sagulung'}</span>
@@ -271,9 +301,11 @@ export default function Dashboard({ dashboard: d, auth }: DashboardProps) {
                         icon={BarChartSquare02}
                         tone="violet"
                         aside={
-                            <Button color="link-color" size="sm" iconTrailing={ArrowRight} href={route('assets.index')}>
-                                Lihat Semua
-                            </Button>
+                            canViewAssets ? (
+                                <Button color="link-color" size="sm" iconTrailing={ArrowRight} href={route('assets.index')}>
+                                    Lihat Semua
+                                </Button>
+                            ) : undefined
                         }
                     >
                         <KategoriAsetChart data={d.per_kategori} />

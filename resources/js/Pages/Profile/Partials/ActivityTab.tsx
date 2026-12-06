@@ -6,9 +6,9 @@ import { Link, router } from '@inertiajs/react';
 import { AlertTriangle, FileCheck02, LogIn01, LogOut01 } from '@untitledui/icons';
 import { useEffect, useState } from 'react';
 
-type Filter = 'semua' | 'pekerjaan' | 'login';
+export type ActivityFilter = 'semua' | 'pekerjaan' | 'login';
 
-const FILTERS: { key: Filter; label: string }[] = [
+const FILTERS: { key: ActivityFilter; label: string }[] = [
     { key: 'semua', label: 'Semua' },
     { key: 'pekerjaan', label: 'Pekerjaan' },
     { key: 'login', label: 'Login' },
@@ -23,14 +23,21 @@ function EntryIcon({ entry }: { entry: ActivityEntry }) {
     return <LogIn01 className={`${common} text-emerald-600`} aria-hidden="true" />;
 }
 
-export default function ActivityTab({ aktivitas }: { aktivitas?: Paginated<ActivityEntry> }) {
-    const [filter, setFilter] = useState<Filter>('semua');
+export default function ActivityTab({
+    aktivitas,
+    filter,
+    onFilterChange,
+}: {
+    aktivitas?: Paginated<ActivityEntry>;
+    filter: ActivityFilter;
+    onFilterChange: (next: ActivityFilter) => void;
+}) {
     const [loading, setLoading] = useState(false);
 
-    const load = (nextFilter: Filter, halaman: number) => {
+    const load = (nextFilter: ActivityFilter, halaman: number) => {
         setLoading(true);
         router.reload({
-            only: ['aktivitas'],
+            only: ['aktivitas', 'aktivitasFilter'],
             data: { filter: nextFilter, halaman },
             replace: true,
             preserveUrl: true,
@@ -39,9 +46,16 @@ export default function ActivityTab({ aktivitas }: { aktivitas?: Paginated<Activ
     };
 
     useEffect(() => {
-        if (!aktivitas) load('semua', 1);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        if (aktivitas) return;
+        setLoading(true);
+        router.reload({
+            only: ['aktivitas', 'aktivitasFilter'],
+            data: { filter, halaman: 1 },
+            replace: true,
+            preserveUrl: true,
+            onFinish: () => setLoading(false),
+        });
+    }, [aktivitas, filter]);
 
     return (
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
@@ -53,8 +67,8 @@ export default function ActivityTab({ aktivitas }: { aktivitas?: Paginated<Activ
                 <Tabs
                     selectedKey={filter}
                     onSelectionChange={(key) => {
-                        const next = String(key) as Filter;
-                        setFilter(next);
+                        const next = String(key) as ActivityFilter;
+                        onFilterChange(next);
                         load(next, 1);
                     }}
                     keyboardActivation="automatic"

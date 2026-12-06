@@ -15,21 +15,34 @@ class ActivityFeed
 {
     public const PER_PAGE = 15;
 
+    private const MAX_PAGE = 100;
+
     public function paginate(User $user, string $filter, int $page): LengthAwarePaginator
     {
-        $page = max(1, $page);
-        $limit = $page * self::PER_PAGE;
-        $entries = collect();
+        $page = min(max(1, $page), self::MAX_PAGE);
         $total = 0;
 
         if ($filter !== 'login') {
             $total += ApprovalRequest::where('created_by', $user->id)->whereHasMorph('approvable', '*')->count();
             $total += ApprovalAction::where('user_id', $user->id)->whereHas('request', fn ($q) => $q->whereHasMorph('approvable', '*'))->count();
-            $entries = $entries->merge($this->requestEntries($user, $limit))->merge($this->actionEntries($user, $limit));
         }
 
         if ($filter !== 'pekerjaan') {
             $total += LoginLog::where('user_id', $user->id)->count();
+        }
+
+        if (($page - 1) * self::PER_PAGE >= $total) {
+            return new LengthAwarePaginator([], $total, self::PER_PAGE, $page);
+        }
+
+        $limit = $page * self::PER_PAGE;
+        $entries = collect();
+
+        if ($filter !== 'login') {
+            $entries = $entries->merge($this->requestEntries($user, $limit))->merge($this->actionEntries($user, $limit));
+        }
+
+        if ($filter !== 'pekerjaan') {
             $entries = $entries->merge($this->loginEntries($user, $limit));
         }
 

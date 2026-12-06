@@ -19,7 +19,7 @@ export default function ConfirmPassword() {
 
     return (
         <AuthSplitLayout>
-            <Head title="Konfirmasi Kata Sandi - SIBIMA" />
+            <Head title="Konfirmasi Kata Sandi" />
 
             <h1 className="mb-2 text-[28px] font-bold tracking-tight text-gray-900">Konfirmasi Kata Sandi</h1>
             <p className="mb-7 text-sm text-gray-600">

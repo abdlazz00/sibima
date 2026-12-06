@@ -6,7 +6,7 @@ import { getInitials } from '@/config/navigation';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { PageProps } from '@/types';
 import { Head, router } from '@inertiajs/react';
-import { ClockRewind, Eye, FilterLines, InfoCircle, RefreshCw01, SearchLg, XClose } from '@untitledui/icons';
+import { ClockRewind, Eye, InfoCircle, RefreshCw01, SearchLg, XClose } from '@untitledui/icons';
 import React, { useState } from 'react';
 import DiffInspectorModal, { ActivityLogItem } from './Partials/DiffInspectorModal';
 
@@ -68,8 +68,8 @@ export default function Index({ logs, filters, modules, events, users }: Activit
     const [startDate, setStartDate] = useState(filters.start_date ?? '');
     const [endDate, setEndDate] = useState(filters.end_date ?? '');
 
-    const applyFilters = (overrides = {}) => {
-        const query: Record<string, any> = {
+    const applyFilters = (overrides: Record<string, string | number | undefined> = {}) => {
+        const query: Record<string, string | number | undefined> = {
             q: search || undefined,
             modul: selectedModule || undefined,
             event: selectedEvent || undefined,
@@ -134,11 +134,11 @@ export default function Index({ logs, filters, modules, events, users }: Activit
         <AuthenticatedLayout>
             <Head title="Log Aktivitas Sistem" />
 
-            <div className="space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+            <div className="space-y-6">
                 {/* Header */}
                 <PageHeader
                     crumbs={[
-                        { label: 'Pengaturan', href: '#' },
+                        { label: 'Pengaturan' },
                         { label: 'Log Aktivitas' },
                     ]}
                     title="Log Aktivitas Sistem"

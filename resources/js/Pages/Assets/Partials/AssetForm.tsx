@@ -5,9 +5,10 @@ import { TextArea } from '@/Components/ui/base/textarea/textarea';
 import { AssetCategory, AssetPhoto } from '@/types';
 import { InertiaFormProps } from '@inertiajs/react';
 import { Plus, UploadCloud02, XClose } from '@untitledui/icons';
-import { ChangeEvent, FormEvent, useEffect, useRef } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 
 export type AssetFormData = {
+    unit_id?: string;
     category_id: number | '';
     kode_barang: string;
     nama_aset: string;
@@ -25,6 +26,8 @@ export type AssetFormData = {
 type Props = {
     form: InertiaFormProps<AssetFormData>;
     categories: AssetCategory[];
+    units?: { id: number; name: string; type: string }[];
+    defaultUnitId?: number | null;
     kondisiOptions?: { value: string; label: string }[];
     maxPhotos: number;
     existingPhotos?: AssetPhoto[];
@@ -50,6 +53,8 @@ function SectionTitle({ children }: { children: string }) {
 export default function AssetForm({
     form,
     categories,
+    units,
+    defaultUnitId,
     kondisiOptions,
     maxPhotos,
     existingPhotos = [],
@@ -61,7 +66,19 @@ export default function AssetForm({
     const { data, setData, processing, errors } = form;
     const fileInputRef = useRef<HTMLInputElement>(null);
     const formRef = useRef<HTMLFormElement>(null);
+    const [previewUrls, setPreviewUrls] = useState<string[]>([]);
     const errorCount = Object.keys(errors).length;
+    const photoError =
+        errors.photos ?? Object.entries(errors as Record<string, string>).find(([key]) => key.startsWith('photos.'))?.[1];
+
+    useEffect(() => {
+        const urls = data.photos.map((file) => URL.createObjectURL(file));
+        setPreviewUrls(urls);
+
+        return () => {
+            urls.forEach((url) => URL.revokeObjectURL(url));
+        };
+    }, [data.photos]);
 
     // Form panjang: setelah kirim gagal, bawa pengguna ke isian bermasalah pertama.
     useEffect(() => {
@@ -72,11 +89,13 @@ export default function AssetForm({
             : field?.querySelector<HTMLElement>('input, textarea, button');
         target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         target?.focus({ preventScroll: true });
-    }, [errors]);
+    }, [errors, errorCount]);
 
     const handlePhotosChange = (e: ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files ?? []);
-        setData('photos', [...data.photos, ...files].slice(0, maxPhotos));
+        const remaining = Math.max(0, maxPhotos - existingPhotos.length);
+        setData('photos', [...data.photos, ...files].slice(0, remaining));
+        e.target.value = '';
     };
 
     const removeNewPhoto = (index: number) => {
@@ -102,6 +121,20 @@ export default function AssetForm({
                 <section className="space-y-4">
                     <SectionTitle>Informasi Dasar Aset</SectionTitle>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {units && (units.length > 1 || defaultUnitId === null) && (
+                            <Select
+                                label="Unit Kerja"
+                                isRequired
+                                placeholder="Pilih unit kerja..."
+                                items={units.map((u) => ({ id: String(u.id), label: u.name }))}
+                                selectedKey={data.unit_id || null}
+                                onSelectionChange={(key) => setData('unit_id', key == null ? '' : String(key))}
+                                isInvalid={Boolean(errors.unit_id)}
+                                hint={errors.unit_id}
+                            >
+                                {(item) => <Select.Item id={item.id} label={item.label} />}
+                            </Select>
+                        )}
                         <Select
                             label="Subkategori Aset"
                             isRequired
@@ -247,9 +280,9 @@ export default function AssetForm({
                                 </span>
                             </button>
                         )}
-                        {errors.photos && (
+                        {photoError && (
                             <p data-photo-error tabIndex={-1} className="text-sm text-red-600 outline-hidden">
-                                {errors.photos}
+                                {photoError}
                             </p>
                         )}
 
@@ -271,8 +304,8 @@ export default function AssetForm({
                                     </div>
                                 ))}
                                 {data.photos.map((file, idx) => (
-                                    <div key={idx} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-sm bg-slate-100">
-                                        <img src={URL.createObjectURL(file)} alt="" className="h-full w-full object-cover" />
+                                    <div key={`${file.name}-${file.lastModified}-${idx}`} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-sm bg-slate-100">
+                                        {previewUrls[idx] && <img src={previewUrls[idx]} alt="" className="h-full w-full object-cover" />}
                                         <button
                                             type="button"
                                             onClick={() => removeNewPhoto(idx)}

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Asset;
 use App\Services\ThumbnailService;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -18,6 +19,42 @@ class SyncAssetPhotos extends Command
                             {--overwrite : Unduh ulang foto meskipun aset sudah memiliki foto}';
 
     protected $description = 'Sinkronisasi dan unduh foto aset dari Google Drive di spreadsheet PHOTO BARANG ke storage SIBIMA';
+
+    /**
+     * Mengunduh dari dua endpoint Drive; hanya badan yang benar-benar gambar yang diterima
+     * (halaman HTML kuota/login dengan status 200 ditolak).
+     *
+     * @return array{body: string, ext: string}|null
+     */
+    private function downloadImage(string $driveId): ?array
+    {
+        $urls = [
+            "https://drive.usercontent.google.com/download?id={$driveId}&export=view",
+            "https://drive.google.com/uc?export=download&id={$driveId}",
+        ];
+
+        foreach ($urls as $url) {
+            try {
+                $response = Http::withHeaders(['User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'])->timeout(25)->get($url);
+            } catch (ConnectionException) {
+                continue;
+            }
+
+            if (! $response->successful()) {
+                continue;
+            }
+
+            $ext = [
+                'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',
+            ][@getimagesizefromstring($response->body())['mime'] ?? ''] ?? null;
+
+            if ($ext !== null) {
+                return ['body' => $response->body(), 'ext' => $ext];
+            }
+        }
+
+        return null;
+    }
 
     public function handle(): int
     {
@@ -110,24 +147,21 @@ class SyncAssetPhotos extends Command
                 continue;
             }
 
-            $downloadUrl = "https://drive.usercontent.google.com/download?id={$entry['drive_id']}&export=view";
+            $driveId = (string) ($entry['drive_id'] ?? '');
+
+            if (preg_match('/^[A-Za-z0-9_-]{10,128}$/', $driveId) !== 1) {
+                $failedCount++;
+                $bar->advance();
+
+                continue;
+            }
 
             try {
-                $response = Http::withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-                ])->timeout(25)->get($downloadUrl);
+                $image = $this->downloadImage($driveId);
 
-                if (! $response->successful()) {
-                    // Fallback to alternative Google Drive endpoint
-                    $altUrl = "https://drive.google.com/uc?export=download&id={$entry['drive_id']}";
-                    $response = Http::withHeaders([
-                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-                    ])->timeout(25)->get($altUrl);
-                }
-
-                if ($response->successful()) {
-                    $body = $response->body();
-                    $filename = Str::random(32).'.jpg';
+                if ($image !== null) {
+                    ['body' => $body, 'ext' => $ext] = $image;
+                    $filename = Str::random(32).'.'.$ext;
                     $storagePath = "assets/{$asset->id}/{$filename}";
 
                     Storage::disk('public')->put($storagePath, $body);

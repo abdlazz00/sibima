@@ -47,6 +47,11 @@ class KategoriImporter extends Importer
         $this->seen[$key] = true;
 
         $parent = $this->parent($kategori);
+
+        if ($parent === null && $sub !== '') {
+            $this->seen[mb_strtolower($kategori).'|'] = true;
+        }
+
         $exists = $sub === ''
             ? $parent !== null
             : $parent !== null && AssetCategory::where('parent_id', $parent->id)

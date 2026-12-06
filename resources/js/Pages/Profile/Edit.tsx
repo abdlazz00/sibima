@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { ActivityEntry, PageProps, Paginated, ProfileAkun, ProfileSession } from '@/types';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
-import ActivityTab from './Partials/ActivityTab';
+import ActivityTab, { ActivityFilter } from './Partials/ActivityTab';
 import ProfileDetails from './Partials/ProfileDetails';
 import ProfilePhoto from './Partials/ProfilePhoto';
 import SessionsCard from './Partials/SessionsCard';
@@ -13,8 +13,15 @@ export default function Edit({
     akun,
     sessions,
     aktivitas,
-}: PageProps<{ akun: ProfileAkun; sessions: ProfileSession[]; aktivitas?: Paginated<ActivityEntry> }>) {
+    aktivitasFilter = 'semua',
+}: PageProps<{
+    akun: ProfileAkun;
+    sessions: ProfileSession[];
+    aktivitas?: Paginated<ActivityEntry>;
+    aktivitasFilter?: ActivityFilter;
+}>) {
     const [tab, setTab] = useState('keamanan');
+    const [activityFilter, setActivityFilter] = useState<ActivityFilter>(aktivitasFilter);
 
     return (
         <AuthenticatedLayout>
@@ -37,7 +44,7 @@ export default function Edit({
                         <SessionsCard sessions={sessions} />
                     </Tabs.Panel>
                     <Tabs.Panel id="aktivitas" className="pt-6">
-                        <ActivityTab aktivitas={aktivitas} />
+                        <ActivityTab aktivitas={aktivitas} filter={activityFilter} onFilterChange={setActivityFilter} />
                     </Tabs.Panel>
                 </Tabs>
             </div>

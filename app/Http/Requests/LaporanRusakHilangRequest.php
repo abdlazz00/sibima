@@ -4,8 +4,10 @@ namespace App\Http\Requests;
 
 use App\Enums\AssetReportStatus;
 use App\Enums\Kondisi;
+use App\Models\Unit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class LaporanRusakHilangRequest extends FormRequest
 {
@@ -32,13 +34,31 @@ class LaporanRusakHilangRequest extends FormRequest
         return [
             'dari' => ['nullable', 'date'],
             'sampai' => ['nullable', 'date', 'after_or_equal:dari'],
-            'kondisi' => ['nullable', Rule::enum(Kondisi::class)],
+            'kondisi' => ['nullable', Rule::in([Kondisi::RusakRingan->value, Kondisi::RusakBerat->value, Kondisi::Hilang->value])],
             'status' => ['nullable', Rule::enum(AssetReportStatus::class)],
             'unit_id' => ['nullable', 'integer', 'exists:units,id'],
             'category_id' => ['nullable', 'integer', 'exists:asset_categories,id'],
             'urut' => ['nullable', Rule::in(self::SORTABLE)],
             'arah' => ['nullable', Rule::in(['asc', 'desc'])],
         ];
+    }
+
+    /** @return array<int, callable> */
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            $unitId = $this->input('unit_id');
+
+            if ($unitId === null || $unitId === '' || $validator->errors()->has('unit_id')) {
+                return;
+            }
+
+            $unit = Unit::find($unitId);
+
+            if ($unit === null || ! $this->user()->canAccessUnit($unit)) {
+                $validator->errors()->add('unit_id', 'Unit di luar cakupan Anda.');
+            }
+        }];
     }
 
     /** @return array<string, mixed> */

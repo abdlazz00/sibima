@@ -47,7 +47,7 @@ export default function DiffInspectorModal({ log, isOpen, onClose }: DiffInspect
     const eventInfo = EVENT_BADGE[log.aksi] || { color: 'gray', label: log.aksi };
 
     return (
-        <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
+        <ModalOverlay isOpen={isOpen} isDismissable onOpenChange={(open) => !open && onClose()}>
             <Modal className="sm:max-w-3xl">
                 <Dialog role="dialog" aria-labelledby="diff-modal-title">
                     <div className="w-full p-6 sm:p-7">

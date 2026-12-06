@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\ActivityLogPresenter;
+use App\Support\PerPage;
+use DateTimeImmutable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,7 +17,7 @@ class ActivityLogController extends Controller
 
     public function index(Request $request): Response
     {
-        abort_unless($request->user()->hasRole('super-admin'), 403);
+        abort_unless($request->user()->can('pengaturan.log-aktivitas'), 403);
 
         $query = Activity::with(['causer.roles', 'subject'])->latest('id');
 
@@ -39,15 +41,19 @@ class ActivityLogController extends Controller
             $query->where('causer_type', User::class)->where('causer_id', $request->input('user_id'));
         }
 
-        if ($request->filled('start_date')) {
-            $query->whereDate('created_at', '>=', $request->input('start_date'));
+        $startDate = $this->validDate($request->input('start_date'));
+        if ($startDate !== null) {
+            $query->whereDate('created_at', '>=', $startDate);
         }
 
-        if ($request->filled('end_date')) {
-            $query->whereDate('created_at', '<=', $request->input('end_date'));
+        $endDate = $this->validDate($request->input('end_date'));
+        if ($endDate !== null) {
+            $query->whereDate('created_at', '<=', $endDate);
         }
 
-        $logs = $query->paginate(15)
+        $perPage = PerPage::resolve($request);
+
+        $logs = $query->paginate($perPage)
             ->withQueryString()
             ->through(fn (Activity $log) => $this->presenter->format($log));
 
@@ -58,6 +64,7 @@ class ActivityLogController extends Controller
             ['value' => 'kategori', 'label' => 'Kategori BMD'],
             ['value' => 'berita-acara', 'label' => 'Berita Acara'],
             ['value' => 'mutasi', 'label' => 'Mutasi Aset'],
+            ['value' => 'permohonan', 'label' => 'Permohonan Aset'],
             ['value' => 'laporan', 'label' => 'Laporan Kerusakan'],
             ['value' => 'alur', 'label' => 'Alur Persetujuan'],
             ['value' => 'role', 'label' => 'Peran (Role)'],
@@ -71,10 +78,32 @@ class ActivityLogController extends Controller
 
         return Inertia::render('ActivityLogs/Index', [
             'logs' => $logs,
-            'filters' => $request->only(['q', 'modul', 'event', 'user_id', 'start_date', 'end_date']),
+            'filters' => [
+                ...$request->only(['q', 'modul', 'event', 'user_id', 'start_date', 'end_date']),
+                'per_page' => $perPage,
+            ],
             'modules' => $modules,
             'events' => $events,
             'users' => User::select('id', 'name')->orderBy('name')->get(),
         ]);
+    }
+
+    private function validDate(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed);
+        if ($date === false || $date->format('Y-m-d') !== $trimmed) {
+            return null;
+        }
+
+        return $trimmed;
     }
 }

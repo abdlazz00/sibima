@@ -3,8 +3,7 @@ import { Button } from '@/Components/ui/base/buttons/button';
 import { Select } from '@/Components/ui/base/select/select';
 import { TextArea } from '@/Components/ui/base/textarea/textarea';
 import { ReassignCandidate } from '@/types';
-import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useForm } from '@inertiajs/react';
 
 interface ReassignApproverModalProps {
     approvalRequestId: number;
@@ -15,27 +14,43 @@ interface ReassignApproverModalProps {
 }
 
 export default function ReassignApproverModal({ approvalRequestId, candidates, stepOrder, stepLabel, onClose }: ReassignApproverModalProps) {
-    const [userId, setUserId] = useState('');
-    const [note, setNote] = useState('');
-    const [submitting, setSubmitting] = useState(false);
+    const form = useForm({
+        user_id: '',
+        note: '',
+        step_order: stepOrder,
+    });
+
+    const handleClose = () => {
+        if (form.processing) return;
+        form.reset();
+        form.clearErrors();
+        onClose();
+    };
 
     const submit = () => {
-        if (submitting || !userId || !note.trim()) return;
-        setSubmitting(true);
-        router.post(
-            route('approval-requests.reassign', approvalRequestId),
-            { user_id: Number(userId), note: note.trim(), step_order: stepOrder },
-            { preserveScroll: true, onSuccess: onClose, onFinish: () => setSubmitting(false) },
-        );
+        if (form.processing || !form.data.user_id || !form.data.note.trim()) return;
+        form.transform((data) => ({
+            user_id: Number(data.user_id),
+            note: data.note.trim(),
+            step_order: stepOrder,
+        }));
+        form.post(route('approval-requests.reassign', approvalRequestId), {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                form.clearErrors();
+                onClose();
+            },
+        });
     };
 
     return (
         <ModalOverlay
             isOpen
-            isDismissable={!submitting}
-            isKeyboardDismissDisabled={submitting}
+            isDismissable={!form.processing}
+            isKeyboardDismissDisabled={form.processing}
             onOpenChange={(open) => {
-                if (!open) onClose();
+                if (!open) handleClose();
             }}
         >
             <Modal className="sm:max-w-md">
@@ -51,22 +66,44 @@ export default function ReassignApproverModal({ approvalRequestId, candidates, s
                                 pengajuan ini dan tercatat di riwayat.
                             </p>
                         </div>
+                        {form.errors.step_order && (
+                            <p role="alert" className="text-xs font-medium text-red-600">
+                                {form.errors.step_order}
+                            </p>
+                        )}
                         <Select
                             label="Alihkan ke"
                             isRequired
                             placeholder="Pilih user..."
                             items={candidates.map((c) => ({ id: String(c.id), label: `${c.name} (${c.role ?? '-'}${c.unit ? `, ${c.unit}` : ''})` }))}
-                            selectedKey={userId || null}
-                            onSelectionChange={(key) => setUserId(String(key))}
+                            selectedKey={form.data.user_id || null}
+                            onSelectionChange={(key) => form.setData('user_id', String(key))}
+                            isInvalid={Boolean(form.errors.user_id)}
+                            hint={form.errors.user_id}
                         >
                             {(item) => <Select.Item id={item.id} label={item.label} />}
                         </Select>
-                        <TextArea label="Alasan" isRequired rows={3} maxLength={1000} value={note} onChange={setNote} />
+                        <TextArea
+                            label="Alasan"
+                            isRequired
+                            rows={3}
+                            maxLength={1000}
+                            value={form.data.note}
+                            onChange={(v) => form.setData('note', v)}
+                            isInvalid={Boolean(form.errors.note)}
+                            hint={form.errors.note}
+                        />
                         <div className="flex items-center justify-end gap-3 pt-2">
-                            <Button color="secondary" size="md" isDisabled={submitting} onPress={onClose}>
+                            <Button color="secondary" size="md" isDisabled={form.processing} onPress={handleClose}>
                                 Batal
                             </Button>
-                            <Button color="primary" size="md" isLoading={submitting} isDisabled={!userId || !note.trim()} onPress={submit}>
+                            <Button
+                                color="primary"
+                                size="md"
+                                isLoading={form.processing}
+                                isDisabled={!form.data.user_id || !form.data.note.trim()}
+                                onPress={submit}
+                            >
                                 Alihkan
                             </Button>
                         </div>

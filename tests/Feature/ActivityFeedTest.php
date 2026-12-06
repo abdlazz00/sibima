@@ -124,3 +124,14 @@ test('a request whose document was deleted is skipped without failing', function
 
     expect($page->items())->toBe([])->and($page->total())->toBe(0);
 });
+
+test('clamps excessive page numbers to MAX_PAGE instead of querying unbounded limits', function () {
+    $user = User::factory()->create();
+    loginLog($user, 'login', now());
+
+    $result = app(ActivityFeed::class)->paginate($user, 'semua', 100000);
+
+    expect($result->currentPage())->toBe(100)
+        ->and($result->total())->toBe(1)
+        ->and($result->items())->toBe([]);
+});

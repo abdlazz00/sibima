@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -95,11 +94,6 @@ class AssetMutation extends Model implements Approvable, HandlesApprovalOutcome,
         return $this->hasMany(AssetMutationItem::class);
     }
 
-    public function photos(): MorphMany
-    {
-        return $this->morphMany(AssetPhoto::class, 'photoable');
-    }
-
     public function approvalRequest(): MorphOne
     {
         return $this->morphOne(ApprovalRequest::class, 'approvable');
@@ -128,7 +122,9 @@ class AssetMutation extends Model implements Approvable, HandlesApprovalOutcome,
     private function release(MutationStatus $status): void
     {
         $this->update(['status' => $status]);
-        Asset::whereIn('id', $this->items()->pluck('asset_id'))->update(['status' => AssetStatus::Aktif]);
+        Asset::whereIn('id', $this->items()->pluck('asset_id'))
+            ->where('status', AssetStatus::DalamProses)
+            ->update(['status' => AssetStatus::Aktif]);
 
         AssetRequest::where('mutation_id', $this->id)->get()->each(function (AssetRequest $request) {
             $request->assets()->detach();

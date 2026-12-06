@@ -8,14 +8,14 @@ import { Select } from '@/Components/ui/base/select/select';
 import { Tooltip } from '@/Components/ui/base/tooltip/tooltip';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { MUTATION_STATUS_COLOR, MUTATION_STATUS_LABEL, MUTATION_TYPE_COLOR, MUTATION_TYPE_LABEL } from '@/lib/mutasi';
-import { AssetMutation, MutationType, Paginated, PageProps } from '@/types';
+import { AssetMutation, MutationStatus, MutationType, Paginated, PageProps } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { ArrowRight, Eye, Plus, SearchLg, XClose } from '@untitledui/icons';
 import { FormEvent, useState } from 'react';
 
 interface IndexProps extends PageProps {
     mutations: Paginated<AssetMutation>;
-    filters?: { search?: string; jenis?: string; urut?: string };
+    filters?: { search?: string; jenis?: string; status?: string; urut?: string; per_page?: number };
     sortOptions: { value: string; label: string }[];
     can: { create: boolean };
 }
@@ -25,6 +25,11 @@ const ALL = '__all';
 const JENIS_ITEMS = [
     { id: ALL, label: 'Semua alur' },
     ...(Object.keys(MUTATION_TYPE_LABEL) as MutationType[]).map((type) => ({ id: type, label: MUTATION_TYPE_LABEL[type] })),
+];
+
+const STATUS_ITEMS = [
+    { id: ALL, label: 'Semua status' },
+    ...(Object.keys(MUTATION_STATUS_LABEL) as MutationStatus[]).map((status) => ({ id: status, label: MUTATION_STATUS_LABEL[status] })),
 ];
 
 export default function Index({ mutations, filters = {}, sortOptions, can }: IndexProps) {
@@ -59,13 +64,22 @@ export default function Index({ mutations, filters = {}, sortOptions, can }: Ind
                 />
 
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <Select
                             label="Jenis alur"
                             size="md"
                             items={JENIS_ITEMS}
                             selectedKey={filters.jenis ?? ALL}
                             onSelectionChange={(key) => go({ jenis: key === ALL ? undefined : String(key), page: undefined })}
+                        >
+                            {(item) => <Select.Item id={item.id} label={item.label} />}
+                        </Select>
+                        <Select
+                            label="Status"
+                            size="md"
+                            items={STATUS_ITEMS}
+                            selectedKey={filters.status ?? ALL}
+                            onSelectionChange={(key) => go({ status: key === ALL ? undefined : String(key), page: undefined })}
                         >
                             {(item) => <Select.Item id={item.id} label={item.label} />}
                         </Select>
@@ -124,10 +138,10 @@ export default function Index({ mutations, filters = {}, sortOptions, can }: Ind
                             renderEmptyState={() => (
                                 <div className="py-14 text-center">
                                     <p className="text-sm font-semibold text-slate-900">
-                                        {search || filters.jenis ? 'Tidak ada mutasi yang cocok dengan filter' : 'Belum ada transaksi mutasi'}
+                                        {search || filters.jenis || filters.status ? 'Tidak ada mutasi yang cocok dengan filter' : 'Belum ada transaksi mutasi'}
                                     </p>
                                     <p className="mt-1 text-xs text-slate-500">Pengajuan mutasi aset antar unit atau internal akan tampil di sini.</p>
-                                    {can.create && !search && !filters.jenis && (
+                                    {can.create && !search && !filters.jenis && !filters.status && (
                                         <Button className="mt-3" color="link-color" size="md" iconLeading={Plus} href={route('asset-mutations.create')}>
                                             Buat Pengajuan Pertama
                                         </Button>

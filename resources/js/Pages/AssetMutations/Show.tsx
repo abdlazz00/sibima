@@ -4,7 +4,6 @@ import CancelRequestModal from '@/Components/CancelRequestModal';
 import PageHeader from '@/Components/PageHeader';
 import ReassignApproverModal from '@/Components/ReassignApproverModal';
 import RejectRequestModal from '@/Components/RejectRequestModal';
-import { Dialog, Modal, ModalOverlay } from '@/Components/ui/application/modals/modal';
 import { Table } from '@/Components/ui/application/table/table';
 import { Badge } from '@/Components/ui/base/badges/badges';
 import { Button } from '@/Components/ui/base/buttons/button';
@@ -12,9 +11,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR, KONDISI_LABEL } from '@/lib/assetReport';
 import { rupiah, tanggal, tanggalWaktu } from '@/lib/format';
 import { MUTATION_STATUS_COLOR, MUTATION_STATUS_LABEL, MUTATION_TYPE_COLOR, MUTATION_TYPE_LABEL } from '@/lib/mutasi';
-import { ApprovalStep, AssetMutation, AssetPhoto, PageProps, Pegawai, ReassignCandidate } from '@/types';
+import { ApprovalStep, AssetMutation, PageProps, Pegawai, ReassignCandidate } from '@/types';
 import { Head, router } from '@inertiajs/react';
-import { ArrowRight, Eye, Printer, XClose } from '@untitledui/icons';
+import { ArrowRight, Printer, XClose } from '@untitledui/icons';
 import { useState } from 'react';
 
 interface ShowProps extends PageProps {
@@ -28,7 +27,6 @@ export default function Show({ mutation, can, reassignCandidates }: ShowProps) {
     const [showCancel, setShowCancel] = useState(false);
     const [showReassign, setShowReassign] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const [activePhoto, setActivePhoto] = useState<AssetPhoto | null>(null);
 
     const req = mutation.approval_request;
     const steps = req?.steps ?? [];
@@ -252,7 +250,11 @@ export default function Show({ mutation, can, reassignCandidates }: ShowProps) {
                             {(item) => {
                                 const asset = item.asset;
                                 const oldHolder =
-                                    item.origin_holder ?? asset?.current_holder ?? (asset as unknown as { currentHolder?: Pegawai })?.currentHolder;
+                                    mutation.status === 'approved'
+                                        ? (item.origin_holder ?? null)
+                                        : (item.origin_holder ??
+                                          asset?.current_holder ??
+                                          (asset as unknown as { currentHolder?: Pegawai })?.currentHolder);
                                 const newHolder = item.target_holder ?? (item as unknown as { targetHolder?: Pegawai })?.targetHolder;
                                 const kondisi = asset?.kondisi ?? 'baik';
 
@@ -303,30 +305,6 @@ export default function Show({ mutation, can, reassignCandidates }: ShowProps) {
 
                 </div>
 
-                {mutation.photos && mutation.photos.length > 0 && (
-                    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-                        <h2 className="mb-1 text-base font-bold text-slate-900">Lampiran Dokumentasi Fisik &amp; Berkas</h2>
-                        <p className="mb-4 text-xs text-slate-500">Dokumentasi foto kondisi aset saat proses mutasi</p>
-
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                            {mutation.photos.map((photo, idx) => (
-                                <button
-                                    key={photo.id}
-                                    type="button"
-                                    onClick={() => setActivePhoto(photo)}
-                                    aria-label={`Perbesar foto dokumentasi ${idx + 1}`}
-                                    className="group relative aspect-square cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-slate-100 outline-hidden focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
-                                >
-                                    <img src={photo.url} alt="" className="size-full object-cover" />
-                                    <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                                        <Eye className="size-6 text-white" aria-hidden="true" />
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
                 {req && (
                     <ApprovalTimeline
                         request={req}
@@ -362,14 +340,6 @@ export default function Show({ mutation, can, reassignCandidates }: ShowProps) {
                     description="Silakan tuliskan alasan penolakan mutasi secara jelas. Aset yang diajukan akan otomatis dikembalikan ke status “Aktif” di unit asal."
                 />
             )}
-
-            <ModalOverlay isOpen={activePhoto !== null} isDismissable onOpenChange={(open) => !open && setActivePhoto(null)}>
-                <Modal className="sm:max-w-3xl">
-                    <Dialog aria-label="Foto dokumentasi mutasi">
-                        {activePhoto && <img src={activePhoto.url} alt="Foto dokumentasi mutasi" className="max-h-[80vh] w-full rounded-xl object-contain" />}
-                    </Dialog>
-                </Modal>
-            </ModalOverlay>
         </AuthenticatedLayout>
     );
 }

@@ -19,6 +19,7 @@ interface UserListItem {
     name: string;
     email: string;
     is_active: boolean;
+    can_manage?: boolean;
     foto_profile_url: string | null;
     foto_profile_thumbnail_url?: string | null;
     pegawai: {
@@ -71,6 +72,7 @@ interface IndexProps extends PageProps {
         role?: string;
         unit_id?: string;
         status?: string;
+        per_page?: number;
     };
     can: {
         manageAccess: boolean;
@@ -110,12 +112,15 @@ export default function Index({ auth, users, roles, units, filters, can }: Index
     const [updating, setUpdating] = useState(false);
     const [statusTarget, setStatusTarget] = useState<UserListItem | null>(null);
 
+    const canViewPegawai = (auth.user?.permissions ?? []).includes('pegawai.view');
+
     const applyFilter = (newParams: Partial<typeof filters>) => {
         const query = {
             search: search || undefined,
             role: role || undefined,
             unit_id: unitId || undefined,
             status: status || undefined,
+            per_page: filters.per_page,
             ...newParams,
         };
 
@@ -142,7 +147,11 @@ export default function Index({ auth, users, roles, units, filters, can }: Index
         setRole('');
         setUnitId('');
         setStatus('');
-        router.get(route('users.index'), {}, { preserveState: true, preserveScroll: true });
+        router.get(
+            route('users.index'),
+            filters.per_page ? { per_page: filters.per_page } : {},
+            { preserveState: true, preserveScroll: true },
+        );
     };
 
     const goToPage = (page: number) => {
@@ -177,16 +186,18 @@ export default function Index({ auth, users, roles, units, filters, can }: Index
 
     return (
         <AuthenticatedLayout>
-            <Head title="Manajemen Pengguna - SIBIMA" />
+            <Head title="Manajemen Pengguna" />
 
             <div className="space-y-6">
                 <PageHeader
                     crumbs={[{ label: 'Manajemen Pengguna' }]}
                     title="Manajemen Pengguna & Hak Akses"
                     actions={
-                        <Button color="primary-sky" size="md" iconLeading={Users01} href={route('pegawais.index')}>
-                            Buka Data Pegawai
-                        </Button>
+                        canViewPegawai ? (
+                            <Button color="primary-sky" size="md" iconLeading={Users01} href={route('pegawais.index')}>
+                                Buka Data Pegawai
+                            </Button>
+                        ) : undefined
                     }
                 />
                 <p className="-mt-3 text-sm text-slate-500">
@@ -204,9 +215,13 @@ export default function Index({ auth, users, roles, units, filters, can }: Index
                             <p className="mt-0.5 leading-relaxed text-blue-800">
                                 Setiap akun login di SIBIMA terhubung 1-to-1 dengan data pegawai untuk menjamin akuntabilitas tanda tangan berita acara dan
                                 riwayat audit. Pembuatan akun baru dilakukan langsung dari menu{' '}
-                                <Link href={route('pegawais.index')} className="font-semibold underline hover:text-blue-950">
-                                    Data Pegawai
-                                </Link>
+                                {canViewPegawai ? (
+                                    <Link href={route('pegawais.index')} className="font-semibold underline hover:text-blue-950">
+                                        Data Pegawai
+                                    </Link>
+                                ) : (
+                                    <span className="font-semibold">Data Pegawai</span>
+                                )}
                                 . Di halaman ini, Anda dapat mengaktifkan/menonaktifkan akun, mengatur role, serta menambahkan hak akses khusus.
                             </p>
                         </div>
@@ -399,7 +414,7 @@ export default function Index({ auth, users, roles, units, filters, can }: Index
                                                     href={route('users.show', user.id)}
                                                 />
                                             </Tooltip>
-                                            {can.manageAccess && (
+                                            {can.manageAccess && user.can_manage !== false && (
                                                 <Tooltip title="Edit Hak Akses & Peran">
                                                     <Button
                                                         color="primary-green"
@@ -410,7 +425,7 @@ export default function Index({ auth, users, roles, units, filters, can }: Index
                                                     />
                                                 </Tooltip>
                                             )}
-                                            {can.toggleStatus && user.id !== auth.user?.id && (
+                                            {can.toggleStatus && user.can_manage !== false && user.id !== auth.user?.id && (
                                                 <Button
                                                     color={user.is_active ? 'primary-destructive' : 'primary-green'}
                                                     size="sm"

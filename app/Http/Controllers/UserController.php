@@ -2,13 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ApprovalStatus;
 use App\Http\Requests\UpdateUserRequest;
+use App\Models\ApprovalRequest;
+use App\Models\ApprovalRequestStep;
+use App\Models\AssetMutation;
+use App\Models\AssetReport;
+use App\Models\AssetRequest;
+use App\Models\BeritaAcaraPenerimaan;
 use App\Models\Pegawai;
+use App\Models\Role;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\WorkflowChangeLog;
+use App\Models\WorkflowStep;
 use App\Services\PegawaiService;
+use App\Services\ThumbnailService;
 use App\Support\AccessGuard;
 use App\Support\PerPage;
+use App\Support\SessionInvalidator;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +28,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
-use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
@@ -24,9 +35,10 @@ class UserController extends Controller
     {
         abort_unless($request->user()->can('user.view'), 403);
 
-        $accessibleUnitIds = $request->user()->accessibleUnitIds();
+        $actor = $request->user();
+        $accessibleUnitIds = $actor->accessibleUnitIds();
 
-        $query = User::with(['pegawai.unit', 'roles', 'permissions', 'unit'])
+        $query = User::with(['pegawai.unit', 'roles.permissions', 'permissions', 'unit'])
             ->when($accessibleUnitIds !== null, fn ($q) => $q->whereIn('unit_id', $accessibleUnitIds));
 
         if ($search = $request->input('search')) {
@@ -59,6 +71,7 @@ class UserController extends Controller
             'name' => $u->name,
             'email' => $u->email,
             'is_active' => (bool) $u->is_active,
+            'can_manage' => $actor->canManage($u),
             'foto_profile_url' => $u->foto_profile_url,
             'foto_profile_thumbnail_url' => $u->foto_profile_thumbnail_url,
             'pegawai' => $u->pegawai ? [
@@ -90,9 +103,9 @@ class UserController extends Controller
                 ->get(['id', 'name', 'type']),
             'filters' => [...$request->only(['search', 'role', 'unit_id', 'status']), 'per_page' => $perPage],
             'can' => [
-                'manageAccess' => $request->user()->can('user.manage-access'),
-                'toggleStatus' => $request->user()->can('user.toggle-status'),
-                'delete' => $request->user()->can('user.delete'),
+                'manageAccess' => $actor->can('user.manage-access'),
+                'toggleStatus' => $actor->can('user.toggle-status'),
+                'delete' => $actor->can('user.delete'),
             ],
         ]);
     }
@@ -101,12 +114,13 @@ class UserController extends Controller
     {
         abort_unless($request->user()->can('user.view'), 403);
 
-        $accessibleUnitIds = $request->user()->accessibleUnitIds();
+        $actor = $request->user();
+        $accessibleUnitIds = $actor->accessibleUnitIds();
         if ($accessibleUnitIds !== null && ! in_array($user->unit_id, $accessibleUnitIds, true)) {
             abort(403);
         }
 
-        $user->load(['pegawai.unit', 'roles', 'permissions', 'unit']);
+        $user->load(['pegawai.unit', 'roles.permissions', 'permissions', 'unit']);
 
         // Kelompokkan izin efektif per modul
         $directPermissions = $user->permissions->pluck('name')->all();
@@ -119,6 +133,9 @@ class UserController extends Controller
                 $groupedPermissions[$groupName] = array_values($activeInGroup);
             }
         }
+
+        $canManage = $actor->canManage($user);
+        $isSelf = $user->id === $actor->id;
 
         return Inertia::render('Users/Show', [
             'user' => [
@@ -143,28 +160,50 @@ class UserController extends Controller
             ],
             'effectivePermissions' => $groupedPermissions,
             'can' => [
-                'manageAccess' => $request->user()->can('user.manage-access'),
-                'toggleStatus' => $request->user()->can('user.toggle-status'),
-                'delete' => $request->user()->can('user.delete'),
+                'manageAccess' => $canManage && $actor->can('user.manage-access'),
+                'toggleStatus' => $canManage && ! $isSelf && $actor->can('user.toggle-status'),
+                'delete' => $canManage && ! $isSelf && $actor->can('user.delete'),
             ],
         ]);
     }
 
     public function edit(User $user, Request $request): Response
     {
-        abort_unless($request->user()->can('user.manage-access') && $request->user()->canManage($user), 403);
+        $actor = $request->user();
+        abort_unless($actor->can('user.manage-access') && $actor->canManage($user), 403);
 
-        $user->load(['pegawai.unit', 'permissions', 'unit']);
+        $user->load(['pegawai.unit', 'roles.permissions', 'permissions', 'unit']);
+        $currentRoleName = $user->roles->first()?->name ?? '';
 
         $roles = Role::with('permissions')
             ->get()
-            ->map(fn ($r) => [
+            ->filter(fn (Role $r) => $r->name === $currentRoleName || $actor->covers($r->permissions->pluck('name')->all(), $r->unit_scope))
+            ->map(fn (Role $r) => [
                 'id' => $r->id,
                 'name' => $r->name,
                 'display_name' => $r->display_name ?? $r->name,
                 'unit_scope' => $r->unit_scope,
                 'permissions' => $r->permissions->pluck('name')->all(),
-            ]);
+            ])
+            ->values();
+
+        $permissionGroups = [];
+        foreach (PermissionSeeder::PERMISSION_GROUPS as $groupName => $groupPerms) {
+            $allowed = array_values(array_filter(
+                $groupPerms,
+                fn (string $perm): bool => $actor->covers([$perm]),
+            ));
+            if ($allowed !== []) {
+                $permissionGroups[$groupName] = $allowed;
+            }
+        }
+
+        $isSelf = $user->id === $actor->id;
+        $roleLocked = $isSelf && AccessGuard::isHolder($user) && AccessGuard::others([$user->id])->isEmpty();
+        $allowedScopes = array_values(array_filter(
+            ['own', 'binaan', 'all'],
+            fn (string $scope): bool => $actor->covers([], $scope),
+        ));
 
         return Inertia::render('Users/Edit', [
             'user' => [
@@ -173,7 +212,7 @@ class UserController extends Controller
                 'email' => $user->email,
                 'is_active' => (bool) $user->is_active,
                 'foto_profile_url' => $user->foto_profile_url,
-                'role' => $user->roles->first()?->name ?? '',
+                'role' => $currentRoleName,
                 'direct_permissions' => $user->permissions->pluck('name')->all(),
                 'unit_scope_override' => $user->unit_scope_override,
                 'pegawai' => $user->pegawai ? [
@@ -188,9 +227,13 @@ class UserController extends Controller
                 ] : null,
             ],
             'roles' => $roles,
-            'permissionGroups' => PermissionSeeder::PERMISSION_GROUPS,
-            'canResetPassword' => $request->user()->can('user.reset-password'),
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'permissionGroups' => $permissionGroups,
+            'canResetPassword' => $actor->can('user.reset-password'),
+            'canToggleStatus' => ! $isSelf && $actor->can('user.toggle-status'),
+            'canDelete' => ! $isSelf && $actor->can('user.delete'),
+            'canEditEmail' => $isSelf || $actor->can('user.reset-password'),
+            'roleLocked' => $roleLocked,
+            'allowedScopes' => $allowedScopes,
         ]);
     }
 
@@ -201,32 +244,49 @@ class UserController extends Controller
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
         }
 
-        // Invarian: tidak boleh menelantarkan akses pengelola (berlaku untuk role apa pun, bukan hanya kasubag).
         $role = Role::where('name', $request->validated('role'))->with('permissions')->firstOrFail();
+        $directPermissions = $request->validated('direct_permissions') ?? [];
+        $scopeOverride = $request->validated('unit_scope_override');
+        $effectiveScope = $scopeOverride ?: $role->unit_scope;
         $remainsAdmin = $request->boolean('is_active')
-            && array_diff(AccessGuard::REQUIRED, array_merge($role->permissions->pluck('name')->all(), $request->validated('direct_permissions') ?? [])) === [];
+            && $effectiveScope === 'all'
+            && array_diff(AccessGuard::REQUIRED, array_merge($role->permissions->pluck('name')->all(), $directPermissions)) === [];
 
-        if (! $remainsAdmin && AccessGuard::isHolder($user) && AccessGuard::others([$user->id])->isEmpty()) {
+        $blocked = DB::transaction(function () use ($request, $user, $pegawaiService, $remainsAdmin, $directPermissions, $scopeOverride): bool {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if (! $remainsAdmin && AccessGuard::isHolder($locked) && AccessGuard::others([$locked->id])->isEmpty()) {
+                return true;
+            }
+
+            $updateData = [
+                'email' => $request->validated('email'),
+                'is_active' => $request->boolean('is_active'),
+            ];
+
+            if ($request->filled('password')) {
+                $updateData['password'] = $request->validated('password');
+            }
+
+            $locked->update($updateData);
+
+            $pegawaiService->updateUserAccess(
+                $locked,
+                $request->validated('role'),
+                $directPermissions,
+                $scopeOverride,
+            );
+
+            return false;
+        });
+
+        if ($blocked) {
             return back()->with('error', AccessGuard::MESSAGE);
         }
 
-        $updateData = [
-            'email' => $request->validated('email'),
-            'is_active' => $request->boolean('is_active'),
-        ];
-
-        if ($request->filled('password')) {
-            $updateData['password'] = $request->validated('password');
+        if ($request->filled('password') || ! $request->boolean('is_active')) {
+            SessionInvalidator::invalidateAll($user->fresh() ?? $user);
         }
-
-        $user->update($updateData);
-
-        $pegawaiService->updateUserAccess(
-            $user,
-            $request->validated('role'),
-            $request->validated('direct_permissions', []),
-            $request->validated('unit_scope_override'),
-        );
 
         return redirect()->route('users.show', $user)->with('success', "Akun {$user->name} berhasil diperbarui.");
     }
@@ -239,9 +299,27 @@ class UserController extends Controller
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
         }
 
-        $user->update(['is_active' => ! $user->is_active]);
+        $result = DB::transaction(function () use ($user): ?bool {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-        $statusText = $user->is_active ? 'diaktifkan' : 'dinonaktifkan';
+            if ($locked->is_active && AccessGuard::isHolder($locked) && AccessGuard::others([$locked->id])->isEmpty()) {
+                return null;
+            }
+
+            $locked->update(['is_active' => ! $locked->is_active]);
+
+            return $locked->is_active;
+        });
+
+        if ($result === null) {
+            return back()->with('error', AccessGuard::MESSAGE);
+        }
+
+        if (! $result) {
+            SessionInvalidator::invalidateAll($user->fresh() ?? $user);
+        }
+
+        $statusText = $result ? 'diaktifkan' : 'dinonaktifkan';
 
         return back()->with('success', "Status akun {$user->name} berhasil {$statusText}.");
     }
@@ -254,21 +332,49 @@ class UserController extends Controller
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        if ($user->approvalActions()->exists()) {
-            return back()->with('error', 'Akun ini memiliki riwayat persetujuan dokumen transaksi dan tidak dapat dihapus demi integritas jejak audit. Silakan nonaktifkan akun ini sebagai gantinya.');
+        if ($this->hasAuditOrWorkflowReferences($user)) {
+            return back()->with('error', 'Akun ini memiliki riwayat dokumen transaksi atau masih terdaftar sebagai approver alur persetujuan sehingga tidak dapat dihapus demi integritas data. Silakan nonaktifkan akun ini sebagai gantinya.');
         }
 
-        DB::transaction(function () use ($user) {
-            Pegawai::where('user_id', $user->id)->update(['user_id' => null]);
-            $user->syncRoles([]);
-            $user->syncPermissions([]);
-            $user->delete();
+        $blocked = DB::transaction(function () use ($user): bool {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if (AccessGuard::isHolder($locked) && AccessGuard::others([$locked->id])->isEmpty()) {
+                return true;
+            }
+
+            Pegawai::where('user_id', $locked->id)->update(['user_id' => null]);
+            $locked->syncRoles([]);
+            $locked->syncPermissions([]);
+            $locked->delete();
+
+            return false;
         });
 
+        if ($blocked) {
+            return back()->with('error', AccessGuard::MESSAGE);
+        }
+
         if (filled($user->foto_profile)) {
+            app(ThumbnailService::class)->deleteThumbnails($user->foto_profile);
             Storage::disk('public')->delete($user->foto_profile);
         }
 
         return redirect()->route('users.index')->with('success', 'Akun pengguna berhasil dihapus.');
+    }
+
+    private function hasAuditOrWorkflowReferences(User $user): bool
+    {
+        return $user->approvalActions()->exists()
+            || ApprovalRequest::where('created_by', $user->id)->exists()
+            || BeritaAcaraPenerimaan::where('created_by', $user->id)->exists()
+            || AssetMutation::where('created_by', $user->id)->exists()
+            || AssetReport::where('created_by', $user->id)->exists()
+            || AssetRequest::where('created_by', $user->id)->exists()
+            || WorkflowChangeLog::where('user_id', $user->id)->exists()
+            || WorkflowStep::where('approver_user_id', $user->id)->exists()
+            || ApprovalRequestStep::where('approver_user_id', $user->id)
+                ->whereHas('request', fn ($q) => $q->where('status', ApprovalStatus::Pending))
+                ->exists();
     }
 }

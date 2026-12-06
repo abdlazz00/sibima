@@ -14,7 +14,7 @@ class Role extends SpatieRole
     {
         return LogOptions::defaults()
             ->useLogName('role')
-            ->logOnly(['name'])
+            ->logOnly(['name', 'display_name', 'unit_scope', 'unit_head_of', 'description'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }

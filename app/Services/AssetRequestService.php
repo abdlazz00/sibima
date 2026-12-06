@@ -14,6 +14,7 @@ use App\Models\AssetRequest;
 use App\Models\Pegawai;
 use App\Models\User;
 use App\Notifications\ApprovalStepNotification;
+use App\Support\DocumentSequence;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -31,7 +32,7 @@ class AssetRequestService
         $type = AssetRequestType::from($data['jenis']);
 
         return DB::transaction(function () use ($data, $actor, $type) {
-            if (! $actor->can('permohonan.create') || $actor->unit_id === null) {
+            if (! $actor->can('permohonan.create') || ($actor->unit_id === null && $actor->accessibleUnitIds() !== null)) {
                 throw new InvalidArgumentException('Hanya pengguna berwenang yang dapat membuat permohonan.');
             }
 
@@ -106,7 +107,8 @@ class AssetRequestService
     {
         return match ($request->jenis) {
             AssetRequestType::Pegawai => $user->canAccessUnit($request->unit),
-            AssetRequestType::Unit => $request->unit->parent_id === $user->unit_id && $user->unit_id !== null,
+            AssetRequestType::Unit => $user->accessibleUnitIds() === null
+                || ($request->unit->parent_id === $user->unit_id && $user->unit_id !== null),
         };
     }
 
@@ -118,7 +120,7 @@ class AssetRequestService
             ->where('category_id', $request->category_id)
             ->where('status', AssetStatus::Aktif)
             ->where('kondisi', '!=', Kondisi::Hilang)
-            ->when($request->jenis === AssetRequestType::Pegawai, fn ($q) => $q->whereNull('current_holder_id'))
+            ->whereNull('current_holder_id')
             ->orderBy('nama_aset')
             ->orderBy('id')
             ->get();
@@ -180,11 +182,17 @@ class AssetRequestService
                 $this->assertAssetEligible($assets->get($id), $locked);
             }
 
-            $sequence = AssetMutation::where('nomor_mutasi', 'like', "MUT/{$locked->nomor_permohonan}/%")->count() + 1;
+            $mutPrefix = "MUT/{$locked->nomor_permohonan}/";
+            $lastMut = AssetMutation::where('nomor_mutasi', 'like', $mutPrefix.'%')
+                ->orderByRaw('LENGTH(nomor_mutasi) DESC')
+                ->orderByDesc('nomor_mutasi')
+                ->value('nomor_mutasi');
+            $existingMutMax = $lastMut === null ? 0 : (int) substr($lastMut, strlen($mutPrefix));
+            $sequence = DocumentSequence::next("request_mutation:{$locked->nomor_permohonan}", $existingMutMax);
 
             $mutation = $this->mutations->submit(
                 [
-                    'nomor_mutasi' => "MUT/{$locked->nomor_permohonan}/{$sequence}",
+                    'nomor_mutasi' => $mutPrefix.$sequence,
                     'jenis_mutasi' => MutationType::KecKeKel->value,
                     'origin_unit_id' => $locked->unit->parent_id,
                     'destination_unit_id' => $locked->unit_id,
@@ -220,7 +228,9 @@ class AssetRequestService
             return $locked->approvalRequest;
         });
 
-        $request->creator->notify(new ApprovalStepNotification($approval, "Permohonan {$request->nomor_permohonan} ditutup: {$note}"));
+        if ($approval !== null) {
+            $request->creator->notify(new ApprovalStepNotification($approval, "Permohonan {$request->nomor_permohonan} ditutup: {$note}"));
+        }
     }
 
     private function sourceUnitId(AssetRequest $request): int
@@ -257,7 +267,7 @@ class AssetRequestService
             && $asset->category_id === $request->category_id
             && $asset->status === AssetStatus::Aktif
             && $asset->kondisi !== Kondisi::Hilang
-            && ($request->jenis !== AssetRequestType::Pegawai || $asset->current_holder_id === null);
+            && $asset->current_holder_id === null;
 
         if (! $valid) {
             throw new InvalidArgumentException("Aset \"{$asset->nama_aset}\" tidak memenuhi syarat untuk permohonan ini.");
@@ -266,14 +276,16 @@ class AssetRequestService
 
     private function nextNumber(): string
     {
-        $prefix = 'PM/'.now()->year.'/';
+        $year = now()->year;
+        $prefix = "PM/{$year}/";
 
         $last = AssetRequest::where('nomor_permohonan', 'like', $prefix.'%')
+            ->orderByRaw('LENGTH(nomor_permohonan) DESC')
             ->orderByDesc('nomor_permohonan')
-            ->lockForUpdate()
             ->value('nomor_permohonan');
 
-        $next = $last === null ? 1 : ((int) substr($last, strlen($prefix))) + 1;
+        $existingMax = $last === null ? 0 : (int) substr($last, strlen($prefix));
+        $next = DocumentSequence::next("asset_request:{$year}", $existingMax);
 
         return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }

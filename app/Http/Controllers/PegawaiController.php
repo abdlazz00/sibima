@@ -5,21 +5,22 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CreatePegawaiUserRequest;
 use App\Http\Requests\PegawaiRequest;
 use App\Models\Pegawai;
-use App\Models\Unit;
+use App\Models\Role;
 use App\Repositories\Contracts\PegawaiRepositoryInterface;
+use App\Repositories\Contracts\UnitRepositoryInterface;
 use App\Services\PegawaiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Models\Role;
 
 class PegawaiController extends Controller
 {
     public function __construct(
         private readonly PegawaiService $service,
         private readonly PegawaiRepositoryInterface $pegawais,
+        private readonly UnitRepositoryInterface $units,
     ) {}
 
     public function index(Request $request): Response
@@ -28,9 +29,10 @@ class PegawaiController extends Controller
 
         return Inertia::render('Pegawai/Index', [
             'pegawais' => $this->pegawais->listVisibleTo($request->user()),
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'units' => $this->units->accessibleBy($request->user()),
             'can' => [
                 'create' => $request->user()->can('create', Pegawai::class),
+                'update' => $request->user()->can('pegawai.update'),
                 'createUser' => $request->user()->can('pegawai.create-user'),
                 'manageAccess' => $request->user()->can('user.manage-access'),
                 'delete' => $request->user()->can('pegawai.delete'),
@@ -43,7 +45,8 @@ class PegawaiController extends Controller
         Gate::authorize('create', Pegawai::class);
 
         return Inertia::render('Pegawai/Create', [
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'units' => $this->units->accessibleBy($request->user()),
+            'defaultUnitId' => $request->user()->unit_id,
         ]);
     }
 
@@ -64,11 +67,16 @@ class PegawaiController extends Controller
             'assets' => fn ($query) => $query->with('category')->latest(),
         ]);
 
-        $assignableRoles = Role::query()
-            ->get()
-            ->filter(fn (Role $r) => $request->user()->canManageRole($r))
-            ->map(fn (Role $r) => ['value' => $r->name, 'label' => $r->display_name ?? $r->name])
-            ->values();
+        $canCreateUser = $request->user()->can('createUser', $pegawai);
+
+        $assignableRoles = $canCreateUser
+            ? Role::with('permissions')
+                ->orderBy('name')
+                ->get()
+                ->filter(fn (Role $r) => $request->user()->covers($r->permissions->pluck('name')->all(), $r->unit_scope))
+                ->map(fn (Role $r) => ['value' => $r->name, 'label' => $r->display_name ?? $r->name])
+                ->values()
+            : [];
 
         return Inertia::render('Pegawai/Show', [
             'pegawai' => $pegawai,
@@ -76,7 +84,10 @@ class PegawaiController extends Controller
             'can' => [
                 'update' => $request->user()->can('update', $pegawai),
                 'delete' => $request->user()->can('delete', $pegawai),
-                'createUser' => $request->user()->can('createUser', $pegawai),
+                'createUser' => $canCreateUser,
+                'manageAccess' => $pegawai->user !== null
+                    && $request->user()->can('user.manage-access')
+                    && $request->user()->canManage($pegawai->user),
             ],
         ]);
     }
@@ -89,7 +100,7 @@ class PegawaiController extends Controller
 
         return Inertia::render('Pegawai/Edit', [
             'pegawai' => $pegawai,
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'units' => $this->units->accessibleBy($request->user()),
         ]);
     }
 
@@ -106,7 +117,7 @@ class PegawaiController extends Controller
 
         $this->service->delete($pegawai);
 
-        return back()->with('success', 'Pegawai berhasil dihapus.');
+        return redirect()->route('pegawais.index')->with('success', 'Pegawai berhasil dihapus.');
     }
 
     public function createUser(CreatePegawaiUserRequest $request, Pegawai $pegawai): RedirectResponse

@@ -35,6 +35,7 @@ class PermissionSeeder extends Seeder
         'Pengaturan' => [
             'pengaturan.alur',
             'pengaturan.role',
+            'pengaturan.log-aktivitas',
             'user.view',
             'user.manage-access',
             'user.reset-password',

@@ -2,14 +2,18 @@
 
 namespace App\Http\Requests;
 
+use App\Models\ApprovalRequest;
+use App\Services\ApprovalWorkflowService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CancelApprovalRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        // Only the submitter may cancel; the controller checks ApprovalWorkflowService::canCancel().
-        return true;
+        $approvalRequest = $this->route('approvalRequest');
+
+        return $approvalRequest instanceof ApprovalRequest
+            && app(ApprovalWorkflowService::class)->canCancel($this->user(), $approvalRequest);
     }
 
     /** @return array<string, mixed> */
