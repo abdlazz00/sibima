@@ -59,17 +59,18 @@ Dokumen ini melanjutkan nomor DDR dari Wave 1 (`DDR-01` s.d. `DDR-06`) untuk men
 
 ---
 
-## DDR-11: Split Policy Netralisasi Formula Injection Excel (`ReportSheetWriter` vs `TabularExcel`)
+## DDR-11: Netralisasi Formula Injection Excel via `quotePrefix` (`ReportSheetWriter` dan `TabularExcel`)
 
-- **Status:** Diterima (2026-12-06)
+- **Status:** Diterima (2026-12-06); direvisi 2026-12-06 setelah code review (lihat Revisi di bawah)
 - **Konteks:** Baik `ReportSheetWriter` (ekspor laporan resmi) maupun `TabularExcel` (ekspor data round-trip, template, dan `errorReport`) menulis sel teks dengan `DataType::TYPE_STRING`, tetapi teks yang diawali `=`, `+`, `-`, `@`, `\t`, atau `\r` tetap dapat tereksekusi sebagai formula bila pengguna mengedit sel lalu menekan Enter atau menyimpan ulang ke CSV. Namun, menambahkan awalan apostrof `'` secara menyeluruh pada `TabularExcel` akan merusak data sah seperti nomor telepon `+62...` dan mematahkan impor ulang (*round-trip*) pada `ExportTest` maupun upload ulang file `errorReport()`.
 - **Keputusan:** Terapkan **split policy**:
-  1. **Laporan baca-saja (`ReportSheetWriter`):** Nilai string yang diawali (setelah whitespace opsional) karakter `=`, `+`, `-`, `@`, `\t`, `\r` diawali apostrof `'` sekaligus ditulis sebagai `DataType::TYPE_STRING` dengan `setQuotePrefix(true)`.
+  1. **Laporan baca-saja (`ReportSheetWriter`):** Nilai string yang diawali (setelah whitespace opsional) karakter `=`, `+`, `-`, `@`, `\t`, `\r` ditulis sebagai `DataType::TYPE_STRING` dengan `setQuotePrefix(true)`, nilai sel tidak diubah. Teks `-` saja (placeholder sel kosong) tidak ditandai.
   2. **Ekspor data round-trip, template & `errorReport` (`TabularExcel`):** Pertahankan nilai string literal dengan `DataType::TYPE_STRING` dan aktifkan `setQuotePrefix(true)` pada sel yang diawali karakter formula, sehingga aman saat dibuka/diedit di Excel tanpa merusak nilai saat diimpor kembali ke SIBIMA.
 - **Alternatif yang ditolak:**
   - *Prefix `'` di semua file termasuk `TabularExcel`:* Merusak data round-trip (seperti `+62...`) dan mewajibkan strip apostrof berisiko di importer.
-  - *Hanya `setQuotePrefix(true)` di laporan baca-saja:* Tidak melindungi laporan resmi yang dikonversi admin ke CSV atau dibuka di aplikasi spreadsheet yang mengabaikan atribut OOXML `quotePrefix`.
-- **Konsekuensi:** Laporan resmi baca-saja kebal CSV/spreadsheet formula injection (`AssetRecapWorkbookTest` & `MutationExcelTest` diperbarui untuk memeriksa prefix `'`), sementara fitur Ekspor→Impor ulang (`ExportTest` & `ImportExcelTest`) tetap 100% lossless.
+  - *Awalan `'` di nilai sel laporan baca-saja:* Awalan di nilai tetap tampil sebagai karakter literal di Excel karena `quotePrefix` sudah menyembunyikan apostrof, sehingga data tampil dan tersalin berubah.
+- **Konsekuensi:** Laporan resmi baca-saja kebal CSV/spreadsheet formula injection (`AssetRecapWorkbookTest`, `MutationExcelTest`, dan `Wave2ReportsAndDashboardTest` memeriksa nilai utuh + `quotePrefix`), sementara fitur Ekspor→Impor ulang (`ExportTest` & `ImportExcelTest`) tetap 100% lossless.
+- **Revisi (2026-12-06):** Keputusan awal menambah apostrof `'` di nilai sel laporan baca-saja selain `quotePrefix`. Code review menemukan apostrof itu tampil dobel di Excel dan ikut tersalin. Kini laporan baca-saja memakai `quotePrefix` saja, sama seperti `TabularExcel`. Risiko yang diterima: laporan yang dikonversi ke CSV atau dibuka di aplikasi spreadsheet yang mengabaikan atribut OOXML `quotePrefix` tidak lagi mendapat perlindungan tambahan dari awalan di nilai.
 
 ---
 

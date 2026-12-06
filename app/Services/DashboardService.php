@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AssetReportStatus;
 use App\Enums\AssetRequestStatus;
+use App\Enums\AssetRequestType;
 use App\Enums\BeritaAcaraStatus;
 use App\Enums\Kondisi;
 use App\Enums\MutationStatus;
@@ -199,7 +200,9 @@ class DashboardService
                 ? AssetRequest::with('unit')
                     ->where('status', AssetRequestStatus::Approved)
                     ->whereNull('mutation_id')
-                    ->whereIn('unit_id', $scopeIds)
+                    ->where(fn (Builder $q) => $q->whereIn('unit_id', $scopeIds)
+                        ->orWhere(fn (Builder $u) => $u->where('jenis', AssetRequestType::Unit)
+                            ->whereHas('unit', fn (Builder $unit) => $unit->whereIn('parent_id', $scopeIds))))
                     ->get()
                     ->filter(fn (AssetRequest $r) => $this->requests->canFulfill($user, $r))
                     ->count()

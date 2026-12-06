@@ -170,12 +170,12 @@ class ReportSheetWriter
         return $parts === [] ? 'Tanpa filter' : implode('; ', $parts);
     }
 
-    /** Teks yang tampak seperti formula diberi awalan apostrof agar tidak dieksekusi spreadsheet (DDR-11). */
+    /** Teks yang tampak seperti formula ditandai quotePrefix agar tidak dieksekusi saat diedit; nilainya tidak diubah (DDR-11). */
     private function setText(Worksheet $sheet, string $coordinate, string $value): void
     {
         $neutralize = $value !== '-' && preg_match('/^[\t\r\n ]*[=+\-@]|^[\t\r]/', $value) === 1;
 
-        $sheet->setCellValueExplicit($coordinate, $neutralize ? "'".$value : $value, DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit($coordinate, $value, DataType::TYPE_STRING);
 
         if ($neutralize) {
             $sheet->getStyle($coordinate)->setQuotePrefix(true);

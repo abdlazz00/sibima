@@ -75,14 +75,16 @@ it('names column B of the asset workbook Kode Kategori and totals from the expor
         ->and($total[11])->toEqual(900)->and($total[12])->toEqual(400);
 });
 
-it('prefixes formula-like text in read-only reports but keeps round-trip exports literal', function () {
+it('quote-prefixes formula-like text in read-only reports without altering the value, and keeps round-trip exports literal', function () {
     Asset::factory()->create(['unit_id' => $this->kec->id, 'category_id' => $this->sub->id, 'nama_aset' => '@cmd', 'merk_type' => null]);
 
     $query = (new ReportQuery($this->camat))->build('aset', []);
     $sheet = w2Load(app(AssetRecapWorkbook::class)->download($query, [], $this->camat))->getSheetByName('Daftar Aset');
 
-    expect($sheet->getCell('E10')->getValue())->toBe("'@cmd")
-        ->and($sheet->getCell('H10')->getValue())->toBe('-');
+    expect($sheet->getCell('E10')->getValue())->toBe('@cmd')
+        ->and($sheet->getStyle('E10')->getQuotePrefix())->toBeTrue()
+        ->and($sheet->getCell('H10')->getValue())->toBe('-')
+        ->and($sheet->getStyle('H10')->getQuotePrefix())->toBeFalse();
 
     $book = w2Load(TabularExcel::download(TabularExcel::build(['Telepon', 'Nama'], [['+62812', 'Budi']]), 'x.xlsx'))->getActiveSheet();
 

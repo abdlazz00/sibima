@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Asset;
 use App\Services\ThumbnailService;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -33,7 +34,11 @@ class SyncAssetPhotos extends Command
         ];
 
         foreach ($urls as $url) {
-            $response = Http::withHeaders(['User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'])->timeout(25)->get($url);
+            try {
+                $response = Http::withHeaders(['User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'])->timeout(25)->get($url);
+            } catch (ConnectionException) {
+                continue;
+            }
 
             if (! $response->successful()) {
                 continue;

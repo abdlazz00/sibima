@@ -9,7 +9,9 @@ use App\Models\AssetCategory;
 use App\Models\Pegawai;
 use App\Models\User;
 use App\Repositories\Contracts\AssetRepositoryInterface;
+use App\Support\DocumentSequence;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class AsetImporter extends Importer
@@ -146,7 +148,10 @@ class AsetImporter extends Importer
 
     public function save(array $data): void
     {
-        $register = $data['nomor_register'] ?? ($this->assets->maxRegisterNumber($data['kode_barang']) + 1);
+        $register = $data['nomor_register'] ?? DocumentSequence::next(
+            "asset_register:{$data['kode_barang']}",
+            $this->assets->maxRegisterNumber($data['kode_barang']),
+        );
 
         $asset = Asset::create([
             'kode_barang' => $data['kode_barang'],
@@ -196,7 +201,10 @@ class AsetImporter extends Importer
 
     private function registerMax(string $kode): int
     {
-        return $this->registerMax[$kode] ??= $this->assets->maxRegisterNumber($kode);
+        return $this->registerMax[$kode] ??= max(
+            $this->assets->maxRegisterNumber($kode),
+            (int) DB::table('document_sequences')->where('key', "asset_register:{$kode}")->value('last_number'),
+        );
     }
 
     /** @param list<array{kolom: string, alasan: string}> $errors */

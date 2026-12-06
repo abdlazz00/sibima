@@ -1,17 +1,23 @@
 <?php
 
 use App\Enums\Kondisi;
+use App\Imports\AsetImporter;
 use App\Models\Asset;
 use App\Models\AssetCategory;
+use App\Models\AssetRequest;
 use App\Models\ImportBatch;
 use App\Models\Pegawai;
 use App\Services\AssetMutationEffect;
 use App\Services\AssetMutationService;
 use App\Services\AssetService;
+use App\Services\DashboardService;
 use App\Services\ImportService;
 use App\Services\ThumbnailService;
 use Database\Seeders\WorkflowDefinitionSeeder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
 /** ThumbnailService yang gagal pada pemanggilan ke-2, untuk mensimulasikan kegagalan di tengah loop unggah. */
@@ -96,4 +102,49 @@ it('names the original holder from the submitted item in the pengembalian histor
     app(AssetMutationEffect::class)->apply($mutation->fresh());
 
     expect($asset->histories()->latest('id')->firstOrFail()->keterangan)->toContain('Dikembalikan oleh Pak Budi');
+});
+
+it('counts unit requests from child units for a user whose scope is only their own unit', function () {
+    $kel = makeKelurahan($this->kec, 'Kelurahan A');
+    $this->adminKec->update(['unit_scope_override' => 'own']);
+    AssetRequest::factory()->create([
+        'jenis' => 'unit', 'pegawai_id' => null, 'unit_id' => $kel->id, 'status' => 'approved', 'jumlah' => 1,
+    ]);
+
+    $antrean = app(DashboardService::class)->for($this->adminKec->fresh())['antrean'];
+
+    expect($antrean['permohonan_menunggu_pemenuhan'])->toBe(1);
+});
+
+it('allocates blank-register imports from the shared document sequence', function () {
+    DB::table('document_sequences')->insert(['key' => 'asset_register:1.3.2.05.01.004', 'last_number' => 10, 'created_at' => now(), 'updated_at' => now()]);
+    $parent = AssetCategory::create(['name' => 'ALAT']);
+    $sub = AssetCategory::create(['name' => 'MEJA', 'parent_id' => $parent->id]);
+    $importer = app(AsetImporter::class);
+    $importer->begin(userWithRole('kasubag'));
+
+    $row = [
+        'Kode Barang' => '1.3.2.05.01.004', 'No. Register' => null, 'Nama Aset' => 'Meja', 'Kategori' => 'ALAT', 'Subkategori' => 'MEJA',
+        'Tanggal Perolehan' => '14-06-2023', 'Harga Perolehan' => 1000, 'Nilai Buku' => 800, 'Kondisi' => 'Baik', 'Unit' => $this->kec->name,
+    ];
+    $importer->save($importer->validate($row)->data);
+
+    expect(Asset::where('category_id', $sub->id)->value('nomor_register'))->toBe(11);
+});
+
+it('tries the fallback drive endpoint when the first one times out', function () {
+    $image = imagecreatetruecolor(20, 20);
+    ob_start();
+    imagejpeg($image);
+    $jpeg = ob_get_clean();
+
+    Http::fake([
+        'drive.usercontent.google.com/*' => fn () => throw new ConnectionException('timeout'),
+        'drive.google.com/*' => Http::response($jpeg, 200),
+    ]);
+    $asset = Asset::factory()->create(['unit_id' => $this->kec->id, 'category_id' => $this->sub->id, 'kode_barang' => '1.3.2.05.02.04.004', 'nomor_register' => 1]);
+
+    $this->artisan('sibima:sync-asset-photos', ['--limit' => 1])->assertSuccessful();
+
+    expect($asset->photos()->count())->toBe(1);
 });

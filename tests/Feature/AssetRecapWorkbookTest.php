@@ -103,7 +103,7 @@ it('lists every asset on Daftar Aset with 19 standardized columns and a totals r
     $heading = array_flip($rows[8]);
     $data = array_slice($rows, 9, 4);
 
-    $special = collect($data)->first(fn ($r) => $r[$heading['Nama Aset']] === "'=SUM(1+1)");
+    $special = collect($data)->first(fn ($r) => $r[$heading['Nama Aset']] === '=SUM(1+1)');
     expect($special)->not->toBeNull()
         ->and($special[$heading['No. Register']])->toBe('0007')
         ->and($special[$heading['Kode Kategori']])->toBe('1.3.2.05.02.04')
