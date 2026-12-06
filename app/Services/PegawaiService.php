@@ -102,12 +102,44 @@ class PegawaiService
         });
     }
 
+    /** @param list<string> $directPermissions */
     public function updateUserAccess(User $user, string $role, array $directPermissions = [], ?string $scopeOverride = null): void
     {
-        DB::transaction(function () use ($user, $role, $directPermissions, $scopeOverride) {
+        DB::transaction(function () use ($user, $role, $directPermissions, $scopeOverride): void {
+            $beforeRoles = $user->roles()->pluck('name')->sort()->values()->all();
+            $beforeDirect = $user->permissions()->pluck('name')->sort()->values()->all();
+
             $user->syncRoles([$role]);
             $user->syncPermissions($directPermissions);
             $user->update(['unit_scope_override' => $scopeOverride]);
+
+            $afterRoles = $user->roles()->pluck('name')->sort()->values()->all();
+            $afterDirect = $user->permissions()->pluck('name')->sort()->values()->all();
+
+            $old = [];
+            $new = [];
+
+            if ($beforeRoles !== $afterRoles) {
+                $old['roles'] = $beforeRoles;
+                $new['roles'] = $afterRoles;
+            }
+
+            if ($beforeDirect !== $afterDirect) {
+                $old['direct_permissions'] = $beforeDirect;
+                $new['direct_permissions'] = $afterDirect;
+            }
+
+            if ($new !== []) {
+                activity('user')
+                    ->performedOn($user)
+                    ->causedBy(auth()->user())
+                    ->event('updated')
+                    ->withChanges([
+                        'old' => $old,
+                        'attributes' => $new,
+                    ])
+                    ->log('updated');
+            }
         });
     }
 

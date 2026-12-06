@@ -56,7 +56,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroup[] = [
             { label: 'Pengaturan Pengguna', href: '/pengaturan/users', icon: 'users', permission: 'user.view' },
             { label: 'Pengaturan Alur', href: '/pengaturan/alur', icon: 'settings', permission: 'pengaturan.alur' },
             { label: 'Pengaturan Role', href: '/pengaturan/roles', icon: 'shield', permission: 'pengaturan.role' },
-            { label: 'Log Aktivitas', href: '/pengaturan/log-aktivitas', icon: 'clock-rewind', role: 'super-admin' },
+            { label: 'Log Aktivitas', href: '/pengaturan/log-aktivitas', icon: 'clock-rewind', permission: 'pengaturan.log-aktivitas' },
         ],
     },
 ];

@@ -2,6 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\AssetReportStatus;
+use App\Enums\AssetReportType;
+use App\Enums\AssetRequestStatus;
+use App\Enums\AssetRequestType;
 use App\Enums\AssetStatus;
 use App\Enums\BeritaAcaraStatus;
 use App\Enums\Kondisi;
@@ -51,12 +55,14 @@ class ActivityLogPresenter
         'name' => 'Nama Akun',
         'email' => 'Alamat Email',
         'is_active' => 'Status Akun',
-        'unit_scope_override' => 'Override Unit Scope',
+        'unit_scope_override' => 'Override Cakupan Unit',
+        'roles' => 'Peran (Role)',
+        'direct_permissions' => 'Izin Langsung',
 
         // Kategori
         'code' => 'Kode Kategori',
         'parent_id' => 'Induk Kategori',
-        'description' => 'Deskripsi Kategori',
+        'description' => 'Deskripsi',
 
         // Berita Acara Penerimaan
         'no_berita_acara' => 'No. Berita Acara',
@@ -71,17 +77,30 @@ class ActivityLogPresenter
         'destination_unit_id' => 'Unit Tujuan',
         'tanggal_mutasi' => 'Tanggal Mutasi',
 
+        // Permohonan
+        'nomor_permohonan' => 'Nomor Permohonan',
+        'jumlah' => 'Jumlah',
+        'mutation_id' => 'Mutasi Terkait',
+        'fulfilled_by' => 'Dipenuhi Oleh',
+        'fulfilled_at' => 'Tanggal Pemenuhan',
+        'catatan_penutupan' => 'Catatan Penutupan',
+
         // Laporan
         'nomor_laporan' => 'Nomor Laporan',
         'asset_id' => 'Aset Terkait',
         'pegawai_id' => 'Pelapor / Pemegang',
-        'jenis' => 'Jenis Laporan',
+        'jenis' => 'Jenis',
         'kondisi_baru' => 'Kondisi Baru',
         'tanggal_kejadian' => 'Tanggal Kejadian',
         'kronologi' => 'Kronologi Kejadian',
 
         // Alur / Role
         'guard_name' => 'Guard',
+        'display_name' => 'Nama Tampilan',
+        'unit_scope' => 'Cakupan Unit',
+        'unit_head_of' => 'Pimpinan Unit',
+        'permissions' => 'Hak Akses',
+        'steps' => 'Langkah Persetujuan',
     ];
 
     /**
@@ -126,6 +145,7 @@ class ActivityLogPresenter
             $new = $new->toArray();
         }
 
+        $logName = (string) ($log->log_name ?? '');
         $diff = [];
         $allKeys = array_unique(array_merge(array_keys((array) $old), array_keys((array) $new)));
 
@@ -137,8 +157,8 @@ class ActivityLogPresenter
             $diff[] = [
                 'field' => self::LABELS[$key] ?? ucfirst(str_replace('_', ' ', (string) $key)),
                 'key' => (string) $key,
-                'old' => $this->humanizeValue((string) $key, $old[$key] ?? null),
-                'new' => $this->humanizeValue((string) $key, $new[$key] ?? null),
+                'old' => $this->humanizeValue((string) $key, $old[$key] ?? null, $logName),
+                'new' => $this->humanizeValue((string) $key, $new[$key] ?? null, $logName),
             ];
         }
 
@@ -181,6 +201,7 @@ class ActivityLogPresenter
             'kategori' => 'kategori BMD',
             'berita-acara' => 'berita acara',
             'mutasi' => 'mutasi aset',
+            'permohonan' => 'permohonan aset',
             'laporan' => 'laporan kerusakan/kehilangan',
             'alur' => 'alur persetujuan',
             'role' => 'peran pengguna',
@@ -190,10 +211,14 @@ class ActivityLogPresenter
         return "{$eventLabel} {$moduleLabel}";
     }
 
-    private function humanizeValue(string $key, mixed $val): string
+    private function humanizeValue(string $key, mixed $val, string $logName = ''): string
     {
         if ($val === null || $val === '') {
             return '-';
+        }
+
+        if (is_array($val)) {
+            return $this->humanizeArray($key, $val);
         }
 
         if (is_bool($val)) {
@@ -207,6 +232,24 @@ class ActivityLogPresenter
         // Financials
         if (in_array($key, ['nilai_perolehan', 'nilai_buku', 'acquisition_price', 'book_value'], true) && is_numeric($val)) {
             return 'Rp '.number_format((float) $val, 0, ',', '.');
+        }
+
+        // Scope & unit head mapping
+        if (in_array($key, ['unit_scope', 'unit_scope_override'], true)) {
+            return match ((string) $val) {
+                'own' => 'Unit Sendiri',
+                'binaan' => 'Unit & Binaan',
+                'all' => 'Semua Unit',
+                default => ucfirst(str_replace('_', ' ', (string) $val)),
+            };
+        }
+
+        if ($key === 'unit_head_of') {
+            return match ((string) $val) {
+                'kecamatan' => 'Kecamatan',
+                'kelurahan' => 'Kelurahan',
+                default => ucfirst(str_replace('_', ' ', (string) $val)),
+            };
         }
 
         // Enums mapping
@@ -223,19 +266,25 @@ class ActivityLogPresenter
         }
 
         if ($key === 'status') {
-            $assetStatus = AssetStatus::tryFrom((string) $val);
-            if ($assetStatus) {
-                return $assetStatus->label();
+            return $this->humanizeStatus((string) $val, $logName);
+        }
+
+        if ($key === 'jenis') {
+            if ($logName === 'permohonan') {
+                $reqType = AssetRequestType::tryFrom((string) $val);
+                if ($reqType) {
+                    return $reqType->label();
+                }
             }
 
-            $baStatus = BeritaAcaraStatus::tryFrom((string) $val);
-            if ($baStatus) {
-                return $baStatus->label();
+            $reportType = AssetReportType::tryFrom((string) $val);
+            if ($reportType) {
+                return $reportType->label();
             }
 
-            $mutStatus = MutationStatus::tryFrom((string) $val);
-            if ($mutStatus) {
-                return $mutStatus->label();
+            $reqType = AssetRequestType::tryFrom((string) $val);
+            if ($reqType) {
+                return $reqType->label();
             }
 
             return ucfirst(str_replace('_', ' ', (string) $val));
@@ -275,16 +324,127 @@ class ActivityLogPresenter
             return $this->pegawaiCache[$id];
         }
 
-        if (in_array($key, ['user_id', 'created_by'], true) && is_numeric($val)) {
-            $id = (int) $val;
-            if (! isset($this->userCache[$id])) {
-                $this->userCache[$id] = User::find($id)?->name ?? "User #{$id}";
-            }
-
-            return $this->userCache[$id];
+        if (in_array($key, ['user_id', 'created_by', 'fulfilled_by'], true) && is_numeric($val)) {
+            return $this->resolveUserName((int) $val);
         }
 
         return (string) $val;
+    }
+
+    /**
+     * @param  array<mixed>  $items
+     */
+    private function humanizeArray(string $key, array $items): string
+    {
+        if ($items === []) {
+            return '-';
+        }
+
+        if ($key === 'steps') {
+            $formatted = [];
+            foreach ($items as $index => $step) {
+                if (! is_array($step)) {
+                    $formatted[] = (string) $step;
+
+                    continue;
+                }
+
+                $order = $step['step_order'] ?? ($index + 1);
+                $label = (string) ($step['label'] ?? 'Langkah');
+                $type = (string) ($step['approver_type'] ?? '');
+
+                $detail = match ($type) {
+                    'role' => 'role: '.(string) ($step['approver_role'] ?? '-'),
+                    'user' => isset($step['approver_user_id']) && is_numeric($step['approver_user_id'])
+                        ? 'user: '.$this->resolveUserName((int) $step['approver_user_id'])
+                        : 'user',
+                    'atasan_unit' => 'atasan unit',
+                    default => $type !== '' ? $type : '-',
+                };
+
+                $formatted[] = "{$order}. {$label} ({$detail})";
+            }
+
+            return implode('; ', $formatted);
+        }
+
+        return implode(', ', array_map(
+            static fn (mixed $item): string => is_scalar($item) ? (string) $item : (string) json_encode($item),
+            $items,
+        ));
+    }
+
+    private function humanizeStatus(string $val, string $logName): string
+    {
+        if ($logName === 'permohonan') {
+            $reqStatus = AssetRequestStatus::tryFrom($val);
+            if ($reqStatus) {
+                return $reqStatus->label();
+            }
+        }
+
+        if ($logName === 'laporan') {
+            $reportStatus = AssetReportStatus::tryFrom($val);
+            if ($reportStatus) {
+                return $reportStatus->label();
+            }
+        }
+
+        if ($logName === 'mutasi') {
+            $mutStatus = MutationStatus::tryFrom($val);
+            if ($mutStatus) {
+                return $mutStatus->label();
+            }
+        }
+
+        if ($logName === 'berita-acara') {
+            $baStatus = BeritaAcaraStatus::tryFrom($val);
+            if ($baStatus) {
+                return match ($baStatus) {
+                    BeritaAcaraStatus::Draft => 'Draft',
+                    BeritaAcaraStatus::Submitted => 'Diajukan',
+                };
+            }
+        }
+
+        $assetStatus = AssetStatus::tryFrom($val);
+        if ($assetStatus) {
+            return $assetStatus->label();
+        }
+
+        $baStatus = BeritaAcaraStatus::tryFrom($val);
+        if ($baStatus) {
+            return match ($baStatus) {
+                BeritaAcaraStatus::Draft => 'Draft',
+                BeritaAcaraStatus::Submitted => 'Diajukan',
+            };
+        }
+
+        $reqStatus = AssetRequestStatus::tryFrom($val);
+        if ($reqStatus) {
+            return $reqStatus->label();
+        }
+
+        $mutStatus = MutationStatus::tryFrom($val);
+        if ($mutStatus) {
+            return $mutStatus->label();
+        }
+
+        $reportStatus = AssetReportStatus::tryFrom($val);
+        if ($reportStatus) {
+            return $reportStatus->label();
+        }
+
+        return ucfirst(str_replace('_', ' ', $val));
+    }
+
+    private function resolveUserName(int $id): string
+    {
+        if (! isset($this->userCache[$id])) {
+            $this->userCache[$id] = User::find($id)?->name ?? "User #{$id}";
+        }
+
+        return $this->userCache[$id];
     }
 
     private function resolveTargetName(Activity $log): string
@@ -297,6 +457,7 @@ class ActivityLogPresenter
                 ?? $subject->name
                 ?? $subject->no_berita_acara
                 ?? $subject->nomor_mutasi
+                ?? $subject->nomor_permohonan
                 ?? $subject->nomor_laporan
                 ?? (class_basename($log->subject_type).' #'.$subject->getKey());
         }

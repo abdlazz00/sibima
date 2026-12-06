@@ -78,13 +78,24 @@ class WorkflowSettingsService
     private function log(WorkflowDefinition $workflow, User $by, string $event, array $before): void
     {
         $workflow->unsetRelation('steps');
+        $after = $this->snapshot($workflow);
 
         WorkflowChangeLog::create([
             'workflow_definition_id' => $workflow->id,
             'user_id' => $by->id,
             'event' => $event,
             'steps_before' => $before,
-            'steps_after' => $this->snapshot($workflow),
+            'steps_after' => $after,
         ]);
+
+        activity('alur')
+            ->performedOn($workflow)
+            ->causedBy($by)
+            ->event('updated')
+            ->withChanges([
+                'old' => ['steps' => $before],
+                'attributes' => ['steps' => $after],
+            ])
+            ->log($event === 'reset' ? 'Mereset alur persetujuan ke bawaan' : 'Memperbarui langkah alur persetujuan');
     }
 }

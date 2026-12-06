@@ -64,6 +64,19 @@ class RoleController extends Controller
 
         if ($request->has('permissions')) {
             $role->syncPermissions($request->validated('permissions') ?? []);
+            $afterPermissions = $role->permissions()->pluck('name')->sort()->values()->all();
+
+            if ($afterPermissions !== []) {
+                activity('role')
+                    ->performedOn($role)
+                    ->causedBy($request->user())
+                    ->event('updated')
+                    ->withChanges([
+                        'old' => ['permissions' => []],
+                        'attributes' => ['permissions' => $afterPermissions],
+                    ])
+                    ->log('updated');
+            }
         }
 
         return redirect()->route('roles.index')->with('success', "Role {$role->display_name} berhasil dibuat.");
@@ -92,7 +105,21 @@ class RoleController extends Controller
             }
 
             if ($request->has('permissions')) {
+                $beforePermissions = $role->permissions()->pluck('name')->sort()->values()->all();
                 $role->syncPermissions($request->validated('permissions') ?? []);
+                $afterPermissions = $role->permissions()->pluck('name')->sort()->values()->all();
+
+                if ($beforePermissions !== $afterPermissions) {
+                    activity('role')
+                        ->performedOn($role)
+                        ->causedBy($request->user())
+                        ->event('updated')
+                        ->withChanges([
+                            'old' => ['permissions' => $beforePermissions],
+                            'attributes' => ['permissions' => $afterPermissions],
+                        ])
+                        ->log('updated');
+                }
             }
         });
 

@@ -40,6 +40,7 @@ const PERMISSION_LABELS: Record<string, string> = {
     'laporan.rusak-hilang': 'Laporan Rekap Rusak & Hilang',
     'pengaturan.alur': 'Pengaturan Alur Persetujuan',
     'pengaturan.role': 'Pengaturan Role & Hak Akses',
+    'pengaturan.log-aktivitas': 'Lihat Log Aktivitas',
     'user.view': 'Lihat Daftar Pengguna',
     'user.manage-access': 'Kelola Role & Akses Pengguna',
     'user.reset-password': 'Atur Ulang Kata Sandi Pengguna',
