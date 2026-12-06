@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ApprovalStatus;
 use App\Http\Requests\StoreRoleRequest;
 use App\Http\Requests\UpdateRoleRequest;
+use App\Models\ApprovalRequestStep;
 use App\Models\Role;
+use App\Models\WorkflowStep;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -67,22 +71,30 @@ class RoleController extends Controller
 
     public function update(UpdateRoleRequest $request, Role $role): RedirectResponse
     {
-        $data = [
-            'display_name' => $request->validated('display_name'),
-            'unit_scope' => $request->validated('unit_scope'),
-            'unit_head_of' => $request->validated('unit_head_of'),
-            'description' => $request->validated('description'),
-        ];
+        DB::transaction(function () use ($request, $role): void {
+            $oldName = $role->name;
+            $data = [
+                'display_name' => $request->validated('display_name'),
+                'unit_scope' => $request->validated('unit_scope'),
+                'unit_head_of' => $request->validated('unit_head_of'),
+                'description' => $request->validated('description'),
+            ];
 
-        if (! $role->is_system && $request->filled('name')) {
-            $data['name'] = $request->validated('name');
-        }
+            if (! $role->is_system && $request->filled('name')) {
+                $data['name'] = $request->validated('name');
+            }
 
-        $role->update($data);
+            $role->update($data);
 
-        if ($request->has('permissions')) {
-            $role->syncPermissions($request->validated('permissions') ?? []);
-        }
+            if (isset($data['name']) && $data['name'] !== $oldName) {
+                WorkflowStep::where('approver_role', $oldName)->update(['approver_role' => $data['name']]);
+                ApprovalRequestStep::where('approver_role', $oldName)->update(['approver_role' => $data['name']]);
+            }
+
+            if ($request->has('permissions')) {
+                $role->syncPermissions($request->validated('permissions') ?? []);
+            }
+        });
 
         return redirect()->route('roles.index')->with('success', "Role {$role->display_name} berhasil diperbarui.");
     }
@@ -97,6 +109,15 @@ class RoleController extends Controller
 
         if ($role->users()->exists()) {
             return back()->with('error', 'Role ini masih digunakan oleh pengguna aktif dan tidak dapat dihapus.');
+        }
+
+        $usedInWorkflow = WorkflowStep::where('approver_role', $role->name)->exists()
+            || ApprovalRequestStep::where('approver_role', $role->name)
+                ->whereHas('request', fn ($q) => $q->where('status', ApprovalStatus::Pending))
+                ->exists();
+
+        if ($usedInWorkflow) {
+            return back()->with('error', 'Role ini masih digunakan pada alur persetujuan dan tidak dapat dihapus.');
         }
 
         $role->delete();

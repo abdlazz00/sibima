@@ -2,12 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ApprovalStatus;
 use App\Http\Requests\UpdateUserRequest;
+use App\Models\ApprovalRequest;
+use App\Models\ApprovalRequestStep;
+use App\Models\AssetMutation;
+use App\Models\AssetReport;
+use App\Models\AssetRequest;
+use App\Models\BeritaAcaraPenerimaan;
 use App\Models\Pegawai;
 use App\Models\Role;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\WorkflowChangeLog;
+use App\Models\WorkflowStep;
 use App\Services\PegawaiService;
+use App\Services\ThumbnailService;
 use App\Support\AccessGuard;
 use App\Support\PerPage;
 use Database\Seeders\PermissionSeeder;
@@ -281,8 +291,8 @@ class UserController extends Controller
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        if ($user->approvalActions()->exists()) {
-            return back()->with('error', 'Akun ini memiliki riwayat persetujuan dokumen transaksi dan tidak dapat dihapus demi integritas jejak audit. Silakan nonaktifkan akun ini sebagai gantinya.');
+        if ($this->hasAuditOrWorkflowReferences($user)) {
+            return back()->with('error', 'Akun ini memiliki riwayat dokumen transaksi atau masih terdaftar sebagai approver alur persetujuan sehingga tidak dapat dihapus demi integritas data. Silakan nonaktifkan akun ini sebagai gantinya.');
         }
 
         $blocked = DB::transaction(function () use ($user): bool {
@@ -305,9 +315,25 @@ class UserController extends Controller
         }
 
         if (filled($user->foto_profile)) {
+            app(ThumbnailService::class)->deleteThumbnails($user->foto_profile);
             Storage::disk('public')->delete($user->foto_profile);
         }
 
         return redirect()->route('users.index')->with('success', 'Akun pengguna berhasil dihapus.');
+    }
+
+    private function hasAuditOrWorkflowReferences(User $user): bool
+    {
+        return $user->approvalActions()->exists()
+            || ApprovalRequest::where('created_by', $user->id)->exists()
+            || BeritaAcaraPenerimaan::where('created_by', $user->id)->exists()
+            || AssetMutation::where('created_by', $user->id)->exists()
+            || AssetReport::where('created_by', $user->id)->exists()
+            || AssetRequest::where('created_by', $user->id)->exists()
+            || WorkflowChangeLog::where('user_id', $user->id)->exists()
+            || WorkflowStep::where('approver_user_id', $user->id)->exists()
+            || ApprovalRequestStep::where('approver_user_id', $user->id)
+                ->whereHas('request', fn ($q) => $q->where('status', ApprovalStatus::Pending))
+                ->exists();
     }
 }
