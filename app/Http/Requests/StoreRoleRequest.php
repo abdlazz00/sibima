@@ -35,7 +35,7 @@ class StoreRoleRequest extends FormRequest
 
             $actor = $this->user();
 
-            if (! $actor->covers($this->input('permissions', []))) {
+            if (! $actor->covers($this->input('permissions') ?? [])) {
                 $validator->errors()->add('permissions', 'Anda tidak dapat memberikan izin yang tidak Anda miliki.');
             }
 

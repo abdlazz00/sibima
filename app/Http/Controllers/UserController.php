@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateUserRequest;
 use App\Models\Pegawai;
+use App\Models\Role;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\PegawaiService;
@@ -16,7 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
-use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
@@ -201,32 +201,45 @@ class UserController extends Controller
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
         }
 
-        // Invarian: tidak boleh menelantarkan akses pengelola (berlaku untuk role apa pun, bukan hanya kasubag).
         $role = Role::where('name', $request->validated('role'))->with('permissions')->firstOrFail();
+        $directPermissions = $request->validated('direct_permissions') ?? [];
+        $scopeOverride = $request->validated('unit_scope_override');
+        $effectiveScope = $scopeOverride ?: $role->unit_scope;
         $remainsAdmin = $request->boolean('is_active')
-            && array_diff(AccessGuard::REQUIRED, array_merge($role->permissions->pluck('name')->all(), $request->validated('direct_permissions') ?? [])) === [];
+            && $effectiveScope === 'all'
+            && array_diff(AccessGuard::REQUIRED, array_merge($role->permissions->pluck('name')->all(), $directPermissions)) === [];
 
-        if (! $remainsAdmin && AccessGuard::isHolder($user) && AccessGuard::others([$user->id])->isEmpty()) {
+        $blocked = DB::transaction(function () use ($request, $user, $pegawaiService, $remainsAdmin, $directPermissions, $scopeOverride): bool {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if (! $remainsAdmin && AccessGuard::isHolder($locked) && AccessGuard::others([$locked->id])->isEmpty()) {
+                return true;
+            }
+
+            $updateData = [
+                'email' => $request->validated('email'),
+                'is_active' => $request->boolean('is_active'),
+            ];
+
+            if ($request->filled('password')) {
+                $updateData['password'] = $request->validated('password');
+            }
+
+            $locked->update($updateData);
+
+            $pegawaiService->updateUserAccess(
+                $locked,
+                $request->validated('role'),
+                $directPermissions,
+                $scopeOverride,
+            );
+
+            return false;
+        });
+
+        if ($blocked) {
             return back()->with('error', AccessGuard::MESSAGE);
         }
-
-        $updateData = [
-            'email' => $request->validated('email'),
-            'is_active' => $request->boolean('is_active'),
-        ];
-
-        if ($request->filled('password')) {
-            $updateData['password'] = $request->validated('password');
-        }
-
-        $user->update($updateData);
-
-        $pegawaiService->updateUserAccess(
-            $user,
-            $request->validated('role'),
-            $request->validated('direct_permissions', []),
-            $request->validated('unit_scope_override'),
-        );
 
         return redirect()->route('users.show', $user)->with('success', "Akun {$user->name} berhasil diperbarui.");
     }
@@ -239,9 +252,23 @@ class UserController extends Controller
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
         }
 
-        $user->update(['is_active' => ! $user->is_active]);
+        $result = DB::transaction(function () use ($user): ?bool {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-        $statusText = $user->is_active ? 'diaktifkan' : 'dinonaktifkan';
+            if ($locked->is_active && AccessGuard::isHolder($locked) && AccessGuard::others([$locked->id])->isEmpty()) {
+                return null;
+            }
+
+            $locked->update(['is_active' => ! $locked->is_active]);
+
+            return $locked->is_active;
+        });
+
+        if ($result === null) {
+            return back()->with('error', AccessGuard::MESSAGE);
+        }
+
+        $statusText = $result ? 'diaktifkan' : 'dinonaktifkan';
 
         return back()->with('success', "Status akun {$user->name} berhasil {$statusText}.");
     }
@@ -258,12 +285,24 @@ class UserController extends Controller
             return back()->with('error', 'Akun ini memiliki riwayat persetujuan dokumen transaksi dan tidak dapat dihapus demi integritas jejak audit. Silakan nonaktifkan akun ini sebagai gantinya.');
         }
 
-        DB::transaction(function () use ($user) {
-            Pegawai::where('user_id', $user->id)->update(['user_id' => null]);
-            $user->syncRoles([]);
-            $user->syncPermissions([]);
-            $user->delete();
+        $blocked = DB::transaction(function () use ($user): bool {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if (AccessGuard::isHolder($locked) && AccessGuard::others([$locked->id])->isEmpty()) {
+                return true;
+            }
+
+            Pegawai::where('user_id', $locked->id)->update(['user_id' => null]);
+            $locked->syncRoles([]);
+            $locked->syncPermissions([]);
+            $locked->delete();
+
+            return false;
         });
+
+        if ($blocked) {
+            return back()->with('error', AccessGuard::MESSAGE);
+        }
 
         if (filled($user->foto_profile)) {
             Storage::disk('public')->delete($user->foto_profile);

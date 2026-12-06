@@ -42,6 +42,10 @@ class UpdateUserRequest extends FormRequest
             if ($target->id !== $actor->id && $this->input('email') !== $target->email && ! $actor->can('user.reset-password')) {
                 $validator->errors()->add('email', 'Anda tidak berwenang mengganti email pengguna lain.');
             }
+
+            if ($this->boolean('is_active') !== (bool) $target->is_active && ! $actor->can('user.toggle-status')) {
+                $validator->errors()->add('is_active', 'Anda tidak berwenang mengubah status aktif pengguna.');
+            }
         }, function (Validator $validator) {
             if ($validator->errors()->isNotEmpty()) {
                 return;
@@ -54,7 +58,7 @@ class UpdateUserRequest extends FormRequest
                 $validator->errors()->add('role', 'Anda tidak dapat memberikan role dengan hak akses atau cakupan melebihi milik Anda.');
             }
 
-            if (! $actor->covers($this->input('direct_permissions', []))) {
+            if (! $actor->covers($this->input('direct_permissions') ?? [])) {
                 $validator->errors()->add('direct_permissions', 'Anda tidak dapat memberikan izin yang tidak Anda miliki.');
             }
 
