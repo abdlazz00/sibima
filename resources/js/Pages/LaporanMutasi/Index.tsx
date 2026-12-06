@@ -37,28 +37,47 @@ const arusColumns: SummaryColumn<ArusRow>[] = [
     { key: 'nilai', label: 'Nilai Perolehan', align: 'right', render: (r) => rupiah(r.nilai) },
 ];
 
-const berjalanColumns: SummaryColumn<MasihBerjalan>[] = [
-    {
-        key: 'nomor',
-        label: 'Nomor',
-        isRowHeader: true,
-        render: (m) => (
-            <Link href={m.url} className="font-medium tabular-nums text-blue-700 hover:underline">
-                {m.nomor}
-            </Link>
-        ),
-    },
-    { key: 'jenis', label: 'Jenis', render: (m) => m.jenis },
-    { key: 'alur', label: 'Asal → Tujuan', render: (m) => `${m.asal} → ${m.tujuan}` },
-    { key: 'langkah', label: 'Langkah', render: (m) => m.langkah ?? '—' },
-    { key: 'menunggu', label: 'Menunggu', render: (m) => m.menunggu ?? '—' },
-    { key: 'umur', label: 'Umur', align: 'right', render: (m) => `${m.umur_hari} hari` },
-];
-
 export default function Index(props: PageProps & LaporanMutasiData) {
-    const { filters, sort, ringkasan, status, jenis, tren, arus, masih_berjalan: masihBerjalan, jumlah_masih_berjalan: jumlahBerjalan, mutasis, unitOptions, jenisOptions, statusOptions } = props;
+    const {
+        auth,
+        filters,
+        sort,
+        ringkasan,
+        status,
+        jenis,
+        tren,
+        arus,
+        masih_berjalan: masihBerjalan,
+        jumlah_masih_berjalan: jumlahBerjalan,
+        mutasis,
+        unitOptions,
+        jenisOptions,
+        statusOptions,
+    } = props;
+    const canViewMutasi = (auth.user?.permissions ?? []).includes('mutasi.view');
     const { form, set, dirty, visit, sortBy, apply, downloadUrl } = useLaporanFilters('laporan-mutasi.index', 'laporan-mutasi.download', filters, sort, mutasis.per_page);
     const [open, setOpen] = useState<number | null>(null);
+
+    const berjalanColumns: SummaryColumn<MasihBerjalan>[] = [
+        {
+            key: 'nomor',
+            label: 'Nomor',
+            isRowHeader: true,
+            render: (m) =>
+                canViewMutasi ? (
+                    <Link href={m.url} className="font-medium tabular-nums text-blue-700 hover:underline">
+                        {m.nomor}
+                    </Link>
+                ) : (
+                    <span className="font-medium tabular-nums text-slate-900">{m.nomor}</span>
+                ),
+        },
+        { key: 'jenis', label: 'Jenis', render: (m) => m.jenis },
+        { key: 'alur', label: 'Asal → Tujuan', render: (m) => `${m.asal ?? '—'} → ${m.tujuan ?? '—'}` },
+        { key: 'langkah', label: 'Langkah', render: (m) => m.langkah ?? '—' },
+        { key: 'menunggu', label: 'Menunggu', render: (m) => m.menunggu ?? '—' },
+        { key: 'umur', label: 'Umur', align: 'right', render: (m) => `${m.umur_hari} hari` },
+    ];
 
     const statusLabel = Object.fromEntries(statusOptions.map((s) => [s.value, s.label]));
     const unitOpts = unitOptions.map((u) => ({ value: u.id, label: u.name }));
@@ -71,8 +90,8 @@ export default function Index(props: PageProps & LaporanMutasiData) {
         { key: 'nomor', label: 'Nomor', sort: 'nomor_mutasi', render: (m) => <span className="font-medium tabular-nums">{m.nomor_mutasi}</span> },
         { key: 'tanggal', label: 'Tanggal', sort: 'tanggal_mutasi', render: (m) => <span className="tabular-nums">{tanggalSingkat(m.tanggal_mutasi)}</span> },
         { key: 'jenis', label: 'Jenis', render: (m) => m.jenis_label },
-        { key: 'asal', label: 'Asal', render: (m) => m.asal },
-        { key: 'tujuan', label: 'Tujuan', render: (m) => m.tujuan },
+        { key: 'asal', label: 'Asal', render: (m) => m.asal ?? '—' },
+        { key: 'tujuan', label: 'Tujuan', render: (m) => m.tujuan ?? '—' },
         { key: 'jumlah', label: 'Jumlah Aset', sort: 'jumlah_aset', align: 'right', render: (m) => m.jumlah_aset },
         { key: 'nilai', label: 'Nilai', sort: 'nilai', align: 'right', render: (m) => rupiah(m.nilai) },
         {

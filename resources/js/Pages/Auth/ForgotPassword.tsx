@@ -28,7 +28,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
     if (status) {
         return (
             <AuthSplitLayout>
-                <Head title="Periksa Email - SIBIMA" />
+                <Head title="Periksa Email" />
 
                 <div
                     className="mb-5 flex h-12 w-12 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700"
@@ -66,7 +66,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
     return (
         <AuthSplitLayout>
-            <Head title="Lupa Kata Sandi - SIBIMA" />
+            <Head title="Lupa Kata Sandi" />
 
             <h1 className="mb-2 text-[28px] font-bold tracking-tight text-gray-900">
                 Lupa Kata Sandi

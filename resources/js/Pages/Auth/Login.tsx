@@ -30,7 +30,7 @@ export default function Login({
 
     return (
         <AuthSplitLayout>
-            <Head title="Masuk - SIBIMA" />
+            <Head title="Masuk" />
 
             <h1 className="mb-7 text-[28px] font-bold tracking-tight text-gray-900">Masuk</h1>
 

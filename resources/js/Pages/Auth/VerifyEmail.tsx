@@ -14,7 +14,7 @@ export default function VerifyEmail({ status }: { status?: string }) {
 
     return (
         <AuthSplitLayout>
-            <Head title="Verifikasi Email - SIBIMA" />
+            <Head title="Verifikasi Email" />
 
             <h1 className="mb-2 text-[28px] font-bold tracking-tight text-gray-900">Verifikasi Email</h1>
             <p className="mb-7 text-sm text-gray-600">
