@@ -59,7 +59,10 @@ class AssetController extends Controller
         return Inertia::render('Assets/Show', [
             'asset' => $asset,
             'kondisiOptions' => Kondisi::options(),
-            'can' => ['update' => $request->user()->can('update', $asset)],
+            'can' => [
+                'update' => $request->user()->can('update', $asset),
+                'printLabel' => $request->user()->can('aset.print-label'),
+            ],
             'qr' => $this->qr->forAsset($asset),
         ]);
     }
