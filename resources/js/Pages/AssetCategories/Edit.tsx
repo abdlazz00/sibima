@@ -22,7 +22,7 @@ export default function Edit({
     const form = useForm<CategoryFormData>({
         name: category.name,
         parent_id: category.parent_id ?? parents[0]?.id ?? '',
-        code: category.code ?? category.formatted_code ?? '',
+        code: category.code ?? '',
         description: category.description ?? '',
     });
 

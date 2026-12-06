@@ -37,6 +37,6 @@ class EloquentAssetCategoryRepository implements AssetCategoryRepositoryInterfac
 
     public function hasDependents(AssetCategory $category): bool
     {
-        return $category->children()->exists() || $category->assets()->exists();
+        return $category->children()->exists() || $category->isReferenced();
     }
 }

@@ -38,7 +38,10 @@ class AssetCategoryRequest extends FormRequest
                 Rule::exists('asset_categories', 'id')->whereNull('parent_id'),
                 Rule::notIn(array_filter([$category?->id])),
             ],
-            'code' => ['nullable', 'string', 'max:50'],
+            'code' => [
+                'nullable', 'string', 'max:50', 'regex:/^\d+(\.\d+)*$/',
+                Rule::unique('asset_categories', 'code')->ignore($category?->id),
+            ],
             'description' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -52,6 +55,13 @@ class AssetCategoryRequest extends FormRequest
                 if ($category instanceof AssetCategory && $this->input('parent_id') !== null && $category->children()->exists()) {
                     $validator->errors()->add('parent_id', 'Kategori yang punya subkategori tidak bisa dipindah menjadi subkategori.');
                 }
+
+                if ($category instanceof AssetCategory
+                    && $category->parent_id !== null
+                    && $this->input('parent_id') === null
+                    && $category->isReferenced()) {
+                    $validator->errors()->add('parent_id', 'Subkategori yang sudah digunakan tidak dapat dijadikan kategori utama.');
+                }
             },
         ];
     }
@@ -62,6 +72,8 @@ class AssetCategoryRequest extends FormRequest
         return [
             'name.required' => 'Nama kategori wajib diisi.',
             'name.unique' => 'Nama ini sudah dipakai di level yang sama.',
+            'code.regex' => 'Kode hanya boleh berisi angka yang dipisahkan titik, contoh 1.3.2.05.',
+            'code.unique' => 'Kode ini sudah dipakai kategori lain.',
             'parent_id.exists' => 'Induk harus kategori utama, bukan subkategori.',
             'parent_id.not_in' => 'Kategori tidak boleh menjadi induk dirinya sendiri.',
         ];
