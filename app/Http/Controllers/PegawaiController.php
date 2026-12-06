@@ -5,21 +5,22 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CreatePegawaiUserRequest;
 use App\Http\Requests\PegawaiRequest;
 use App\Models\Pegawai;
-use App\Models\Unit;
+use App\Models\Role;
 use App\Repositories\Contracts\PegawaiRepositoryInterface;
+use App\Repositories\Contracts\UnitRepositoryInterface;
 use App\Services\PegawaiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Models\Role;
 
 class PegawaiController extends Controller
 {
     public function __construct(
         private readonly PegawaiService $service,
         private readonly PegawaiRepositoryInterface $pegawais,
+        private readonly UnitRepositoryInterface $units,
     ) {}
 
     public function index(Request $request): Response
@@ -28,7 +29,7 @@ class PegawaiController extends Controller
 
         return Inertia::render('Pegawai/Index', [
             'pegawais' => $this->pegawais->listVisibleTo($request->user()),
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'units' => $this->units->accessibleBy($request->user()),
             'can' => [
                 'create' => $request->user()->can('create', Pegawai::class),
                 'createUser' => $request->user()->can('pegawai.create-user'),
@@ -43,7 +44,7 @@ class PegawaiController extends Controller
         Gate::authorize('create', Pegawai::class);
 
         return Inertia::render('Pegawai/Create', [
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'units' => $this->units->accessibleBy($request->user()),
         ]);
     }
 
@@ -64,9 +65,10 @@ class PegawaiController extends Controller
             'assets' => fn ($query) => $query->with('category')->latest(),
         ]);
 
-        $assignableRoles = Role::query()
+        $assignableRoles = Role::with('permissions')
+            ->orderBy('name')
             ->get()
-            ->filter(fn (Role $r) => $request->user()->canManageRole($r))
+            ->filter(fn (Role $r) => $request->user()->covers($r->permissions->pluck('name')->all(), $r->unit_scope))
             ->map(fn (Role $r) => ['value' => $r->name, 'label' => $r->display_name ?? $r->name])
             ->values();
 
@@ -89,7 +91,7 @@ class PegawaiController extends Controller
 
         return Inertia::render('Pegawai/Edit', [
             'pegawai' => $pegawai,
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'units' => $this->units->accessibleBy($request->user()),
         ]);
     }
 

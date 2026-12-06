@@ -18,7 +18,7 @@ class CreatePegawaiUserRequest extends FormRequest
     {
         return [
             'email' => ['required', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
         ];
     }
@@ -29,8 +29,8 @@ class CreatePegawaiUserRequest extends FormRequest
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
-            $role = Role::where('name', $this->input('role'))->first();
-            if ($role && ! $this->user()->canManageRole($role)) {
+            $role = Role::with('permissions')->where('name', $this->input('role'))->first();
+            if ($role && ! $this->user()->covers($role->permissions->pluck('name')->all(), $role->unit_scope)) {
                 $validator->errors()->add('role', 'Anda tidak memiliki wewenang untuk memberikan role ini.');
             }
         }];

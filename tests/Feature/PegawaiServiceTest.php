@@ -57,14 +57,35 @@ it('replaces the old photo file when updated with a new one', function () {
     Storage::disk('public')->assertExists($pegawai->refresh()->foto_profile);
 });
 
-it('never moves unit_id on update', function () {
-    $admin = userWithRole('admin_kelurahan', $this->kel);
-    $pegawai = $this->service->create(($this->data)(), null, $admin);
+it('lets a binaan-scoped actor create a pegawai in a child kelurahan', function () {
+    $camat = userWithRole('camat', $this->kec);
 
-    $this->service->update($pegawai, ($this->data)(['unit_id' => $this->kec->id, 'nama' => 'Ahmad F.']), null);
+    $pegawai = $this->service->create(($this->data)(['unit_id' => $this->kel->id]), null, $camat);
 
-    expect($pegawai->refresh()->unit_id)->toBe($this->kel->id)
-        ->and($pegawai->nama)->toBe('Ahmad F.');
+    expect($pegawai->unit_id)->toBe($this->kel->id);
+});
+
+it('updates unit_id and syncs linked user unit_id when pegawai holds no assets', function () {
+    $kasubag = userWithRole('kasubag');
+    $pegawai = $this->service->create(($this->data)(['unit_id' => $this->kel->id]), null, $kasubag);
+    $user = $this->service->createLoginForPegawai($pegawai, 'pindah@simaset.test', 'password123', 'admin_kelurahan');
+
+    $this->service->update($pegawai->fresh(), ($this->data)(['unit_id' => $this->kec->id, 'nama' => 'Ahmad F.']), null);
+
+    expect($pegawai->refresh()->unit_id)->toBe($this->kec->id)
+        ->and($pegawai->nama)->toBe('Ahmad F.')
+        ->and($user->refresh()->unit_id)->toBe($this->kec->id);
+});
+
+it('blocks moving pegawai unit_id when pegawai still holds an asset', function () {
+    $kasubag = userWithRole('kasubag');
+    $pegawai = $this->service->create(($this->data)(['unit_id' => $this->kel->id]), null, $kasubag);
+    \App\Models\Asset::factory()->create(['unit_id' => $this->kel->id, 'current_holder_id' => $pegawai->id]);
+
+    expect(fn () => $this->service->update($pegawai->fresh(), ($this->data)(['unit_id' => $this->kec->id]), null))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+
+    expect($pegawai->refresh()->unit_id)->toBe($this->kel->id);
 });
 
 it('deletes a pegawai', function () {
