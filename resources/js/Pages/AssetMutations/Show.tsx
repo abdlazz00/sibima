@@ -11,7 +11,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR, KONDISI_LABEL } from '@/lib/assetReport';
 import { rupiah, tanggal, tanggalWaktu } from '@/lib/format';
 import { MUTATION_STATUS_COLOR, MUTATION_STATUS_LABEL, MUTATION_TYPE_COLOR, MUTATION_TYPE_LABEL } from '@/lib/mutasi';
-import { ApprovalStep, AssetMutation, PageProps, Pegawai, ReassignCandidate } from '@/types';
+import { ApprovalStep, AssetMutation, PageProps, Pegawai, ReassignCandidate, RecordNavigation } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { ArrowRight, Printer, XClose } from '@untitledui/icons';
 import { useState } from 'react';
@@ -20,9 +20,14 @@ interface ShowProps extends PageProps {
     mutation: AssetMutation;
     can: { act: boolean; cancel: boolean; reassign: boolean };
     reassignCandidates: ReassignCandidate[];
+    navigation: RecordNavigation;
 }
 
-export default function Show({ mutation, can, reassignCandidates }: ShowProps) {
+export default function Show(props: ShowProps) {
+    return <AssetMutationShowContent key={props.mutation.id} {...props} />;
+}
+
+function AssetMutationShowContent({ mutation, can, reassignCandidates, navigation }: ShowProps) {
     const [showReject, setShowReject] = useState(false);
     const [showCancel, setShowCancel] = useState(false);
     const [showReassign, setShowReassign] = useState(false);
@@ -57,8 +62,9 @@ export default function Show({ mutation, can, reassignCandidates }: ShowProps) {
             <div className="space-y-6">
                 <div className="print:hidden">
                     <PageHeader
-                        crumbs={[{ label: 'Mutasi Aset', href: route('asset-mutations.index') }, { label: 'Detail' }]}
+                        crumbs={[{ label: 'Mutasi Aset', href: navigation.backUrl }, { label: 'Detail' }]}
                         title={`Mutasi #${mutation.nomor_mutasi}`}
+                        navigation={navigation}
                         badges={
                             <>
                                 <Badge type="color" size="sm" color={MUTATION_STATUS_COLOR[mutation.status]} className="rounded-sm">
@@ -94,7 +100,7 @@ export default function Show({ mutation, can, reassignCandidates }: ShowProps) {
                                         </Button>
                                     </>
                                 )}
-                                <Button color="secondary" size="md" href={route('asset-mutations.index')}>
+                                <Button color="secondary" size="md" href={navigation.backUrl}>
                                     Kembali
                                 </Button>
                             </>

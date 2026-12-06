@@ -11,7 +11,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR, KONDISI_LABEL } from '@/lib/assetReport';
 import { rupiah } from '@/lib/format';
 import { PENERIMAAN_STATUS_COLOR, PENERIMAAN_STATUS_LABEL, penerimaanStatus } from '@/lib/penerimaanStatus';
-import { BeritaAcaraPenerimaan, PageProps, ReassignCandidate } from '@/types';
+import { BeritaAcaraPenerimaan, PageProps, ReassignCandidate, RecordNavigation } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { File05 } from '@untitledui/icons';
 import { useState } from 'react';
@@ -20,9 +20,14 @@ interface ShowProps extends PageProps {
     beritaAcara: BeritaAcaraPenerimaan;
     can: { act: boolean; cancel: boolean; edit: boolean; delete: boolean; reassign: boolean };
     reassignCandidates: ReassignCandidate[];
+    navigation: RecordNavigation;
 }
 
-export default function Show({ beritaAcara, can, reassignCandidates }: ShowProps) {
+export default function Show(props: ShowProps) {
+    return <PenerimaanShowContent key={props.beritaAcara.id} {...props} />;
+}
+
+function PenerimaanShowContent({ beritaAcara, can, reassignCandidates, navigation }: ShowProps) {
     const [showReject, setShowReject] = useState(false);
     const [showCancel, setShowCancel] = useState(false);
     const [showReassign, setShowReassign] = useState(false);
@@ -55,8 +60,9 @@ export default function Show({ beritaAcara, can, reassignCandidates }: ShowProps
 
             <div className="space-y-6">
                 <PageHeader
-                    crumbs={[{ label: 'Penerimaan Aset', href: route('penerimaan-aset.index') }, { label: 'Detail' }]}
+                    crumbs={[{ label: 'Penerimaan Aset', href: navigation.backUrl }, { label: 'Detail' }]}
                     title={`Penerimaan Aset #${beritaAcara.no_berita_acara}`}
+                    navigation={navigation}
                     badges={
                         <Badge type="color" size="sm" color={PENERIMAAN_STATUS_COLOR[status]} className="rounded-sm">
                             {PENERIMAAN_STATUS_LABEL[status]}

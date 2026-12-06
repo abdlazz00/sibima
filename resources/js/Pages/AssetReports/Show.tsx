@@ -9,7 +9,7 @@ import { Badge } from '@/Components/ui/base/badges/badges';
 import { Button } from '@/Components/ui/base/buttons/button';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_LABEL, REPORT_STATUS_COLOR, REPORT_STATUS_LABEL, REPORT_TYPE_LABEL } from '@/lib/assetReport';
-import { AssetPhoto, AssetReport, PageProps, ReassignCandidate } from '@/types';
+import { AssetPhoto, AssetReport, PageProps, ReassignCandidate, RecordNavigation } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -17,9 +17,14 @@ interface ShowProps extends PageProps {
     report: AssetReport;
     can: { act: boolean; cancel: boolean; reassign: boolean; viewAsset?: boolean };
     reassignCandidates: ReassignCandidate[];
+    navigation: RecordNavigation;
 }
 
-export default function Show({ report, can, reassignCandidates }: ShowProps) {
+export default function Show(props: ShowProps) {
+    return <AssetReportShowContent key={props.report.id} {...props} />;
+}
+
+function AssetReportShowContent({ report, can, reassignCandidates, navigation }: ShowProps) {
     const [showReject, setShowReject] = useState(false);
     const [showCancel, setShowCancel] = useState(false);
     const [showReassign, setShowReassign] = useState(false);
@@ -52,8 +57,9 @@ export default function Show({ report, can, reassignCandidates }: ShowProps) {
 
             <div className="space-y-6">
                 <PageHeader
-                    crumbs={[{ label: 'Lapor Rusak/Hilang', href: route('asset-reports.index') }, { label: 'Detail' }]}
+                    crumbs={[{ label: 'Lapor Rusak/Hilang', href: navigation.backUrl }, { label: 'Detail' }]}
                     title={`Laporan ${REPORT_TYPE_LABEL[report.jenis]} #${report.nomor_laporan}`}
+                    navigation={navigation}
                     badges={
                         <Badge type="color" size="sm" color={REPORT_STATUS_COLOR[report.status]} className="rounded-sm">
                             {REPORT_STATUS_LABEL[report.status]}

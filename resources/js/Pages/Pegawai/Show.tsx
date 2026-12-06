@@ -9,7 +9,7 @@ import { formatRole } from '@/config/navigation';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR, KONDISI_LABEL } from '@/lib/assetReport';
 import { rupiah } from '@/lib/format';
-import { PageProps, Pegawai } from '@/types';
+import { PageProps, Pegawai, RecordNavigation } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
 import { CheckCircle, Edit01, Shield01, User01, UserPlus01, XClose } from '@untitledui/icons';
 import { FormEvent, ReactNode, useState } from 'react';
@@ -23,6 +23,7 @@ interface ShowProps extends PageProps {
         createUser: boolean;
         manageAccess?: boolean;
     };
+    navigation: RecordNavigation;
 }
 
 function getInitials(name: string): string {
@@ -42,7 +43,11 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-export default function Show({ pegawai, roles = [], can }: ShowProps) {
+export default function Show(props: ShowProps) {
+    return <PegawaiShowContent key={props.pegawai.id} {...props} />;
+}
+
+function PegawaiShowContent({ pegawai, roles = [], can, navigation }: ShowProps) {
     const [isCreateAccountOpen, setIsCreateAccountOpen] = useState(false);
 
     // Form for Creating Login Account
@@ -85,8 +90,9 @@ export default function Show({ pegawai, roles = [], can }: ShowProps) {
 
             <div className="space-y-6">
                 <PageHeader
-                    crumbs={[{ label: 'Data Pegawai', href: route('pegawais.index') }, { label: 'Detail Pegawai' }]}
+                    crumbs={[{ label: 'Data Pegawai', href: navigation.backUrl }, { label: 'Detail Pegawai' }]}
                     title={pegawai.nama}
+                    navigation={navigation}
                     badges={
                         <>
                             <Badge type="color" size="sm" color={isPns ? 'brand' : 'purple'} className="rounded-sm">
