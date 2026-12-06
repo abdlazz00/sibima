@@ -33,7 +33,7 @@ class AssetMutationController extends Controller
     {
         Gate::authorize('viewAny', AssetMutation::class);
 
-        $filters = $request->only('search', 'jenis', 'urut');
+        $filters = $request->only('search', 'jenis', 'status', 'urut');
         $mutations = $this->repository->paginateForUser($request->user(), $filters, $perPage = PerPage::resolve($request));
 
         return Inertia::render('AssetMutations/Index', [

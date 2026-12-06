@@ -25,6 +25,7 @@ class AssetMutationRepository implements AssetMutationRepositoryInterface
     {
         $query = AssetMutation::with(['originUnit', 'destinationUnit', 'creator', 'items.asset'])
             ->when($filters['jenis'] ?? null, fn ($q, $jenis) => $q->where('jenis_mutasi', $jenis))
+            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($w) => $w
                 ->where('nomor_mutasi', 'like', "%{$search}%")
                 ->orWhereHas('items.asset', fn ($a) => $a->where('nama_aset', 'like', "%{$search}%"))

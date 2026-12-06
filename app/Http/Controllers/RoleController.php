@@ -7,6 +7,7 @@ use App\Http\Requests\StoreRoleRequest;
 use App\Http\Requests\UpdateRoleRequest;
 use App\Models\ApprovalRequestStep;
 use App\Models\Role;
+use App\Models\User;
 use App\Models\WorkflowStep;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\RedirectResponse;
@@ -21,10 +22,11 @@ class RoleController extends Controller
     {
         abort_unless($request->user()->can('pengaturan.role'), 403);
 
+        $actor = $request->user();
         $roles = Role::withCount('users')
             ->with('permissions')
             ->get()
-            ->map(fn ($r) => $this->rolePayload($r));
+            ->map(fn ($r) => $this->rolePayload($r, $actor));
 
         return Inertia::render('Roles/Index', [
             'roles' => $roles,
@@ -46,7 +48,7 @@ class RoleController extends Controller
         abort_unless($request->user()->can('pengaturan.role') && $request->user()->canManageRole($role), 403);
 
         return Inertia::render('Roles/Edit', [
-            'role' => $this->rolePayload($role->loadCount('users')->load('permissions')),
+            'role' => $this->rolePayload($role->loadCount('users')->load('permissions'), $request->user()),
             'permissionGroups' => PermissionSeeder::PERMISSION_GROUPS,
         ]);
     }
@@ -155,7 +157,7 @@ class RoleController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function rolePayload(Role $role): array
+    private function rolePayload(Role $role, ?User $actor = null): array
     {
         return [
             'id' => $role->id,
@@ -168,6 +170,7 @@ class RoleController extends Controller
             'users_count' => $role->users_count,
             'permissions_count' => $role->permissions->count(),
             'permissions' => $role->permissions->pluck('name')->all(),
+            'can_manage' => $actor !== null ? $actor->canManageRole($role) : false,
         ];
     }
 }

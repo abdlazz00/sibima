@@ -13,11 +13,20 @@ class CreatePegawaiUserRequest extends FormRequest
         return $this->user()->can('createUser', $this->route('pegawai'));
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge([
+                'email' => mb_strtolower(trim($this->input('email'))),
+            ]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'unique:users,email'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
         ];

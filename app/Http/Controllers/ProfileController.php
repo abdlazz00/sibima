@@ -22,6 +22,8 @@ class ProfileController extends Controller
     {
         $user = $request->user()->loadMissing(['pegawai', 'unit', 'roles']);
         $role = $user->roles->first();
+        $filter = in_array($request->query('filter'), ['pekerjaan', 'login'], true) ? $request->query('filter') : 'semua';
+        $cutoff = now()->subMinutes((int) config('session.lifetime', 120))->timestamp;
 
         return Inertia::render('Profile/Edit', [
             'akun' => [
@@ -33,8 +35,9 @@ class ProfileController extends Controller
                 'sandi_diubah' => $user->password_changed_at?->toIso8601String(),
                 'punya_foto' => filled($user->foto_profile),
             ],
-            'sessions' => DB::table('sessions')
+            'sessions' => DB::table(config('session.table', 'sessions'))
                 ->where('user_id', $user->id)
+                ->where('last_activity', '>=', $cutoff)
                 ->orderByDesc('last_activity')
                 ->get()
                 ->map(fn ($s) => [
@@ -45,9 +48,10 @@ class ProfileController extends Controller
                     'ini' => $s->id === $request->session()->getId(),
                 ])
                 ->values(),
+            'aktivitasFilter' => $filter,
             'aktivitas' => Inertia::optional(fn () => app(ActivityFeed::class)->paginate(
                 $user,
-                in_array($request->query('filter'), ['pekerjaan', 'login'], true) ? $request->query('filter') : 'semua',
+                $filter,
                 max(1, (int) $request->query('halaman', 1)),
             )),
         ]);

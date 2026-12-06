@@ -35,9 +35,10 @@ class UserController extends Controller
     {
         abort_unless($request->user()->can('user.view'), 403);
 
-        $accessibleUnitIds = $request->user()->accessibleUnitIds();
+        $actor = $request->user();
+        $accessibleUnitIds = $actor->accessibleUnitIds();
 
-        $query = User::with(['pegawai.unit', 'roles', 'permissions', 'unit'])
+        $query = User::with(['pegawai.unit', 'roles.permissions', 'permissions', 'unit'])
             ->when($accessibleUnitIds !== null, fn ($q) => $q->whereIn('unit_id', $accessibleUnitIds));
 
         if ($search = $request->input('search')) {
@@ -70,6 +71,7 @@ class UserController extends Controller
             'name' => $u->name,
             'email' => $u->email,
             'is_active' => (bool) $u->is_active,
+            'can_manage' => $actor->canManage($u),
             'foto_profile_url' => $u->foto_profile_url,
             'foto_profile_thumbnail_url' => $u->foto_profile_thumbnail_url,
             'pegawai' => $u->pegawai ? [
@@ -101,9 +103,9 @@ class UserController extends Controller
                 ->get(['id', 'name', 'type']),
             'filters' => [...$request->only(['search', 'role', 'unit_id', 'status']), 'per_page' => $perPage],
             'can' => [
-                'manageAccess' => $request->user()->can('user.manage-access'),
-                'toggleStatus' => $request->user()->can('user.toggle-status'),
-                'delete' => $request->user()->can('user.delete'),
+                'manageAccess' => $actor->can('user.manage-access'),
+                'toggleStatus' => $actor->can('user.toggle-status'),
+                'delete' => $actor->can('user.delete'),
             ],
         ]);
     }
@@ -112,12 +114,13 @@ class UserController extends Controller
     {
         abort_unless($request->user()->can('user.view'), 403);
 
-        $accessibleUnitIds = $request->user()->accessibleUnitIds();
+        $actor = $request->user();
+        $accessibleUnitIds = $actor->accessibleUnitIds();
         if ($accessibleUnitIds !== null && ! in_array($user->unit_id, $accessibleUnitIds, true)) {
             abort(403);
         }
 
-        $user->load(['pegawai.unit', 'roles', 'permissions', 'unit']);
+        $user->load(['pegawai.unit', 'roles.permissions', 'permissions', 'unit']);
 
         // Kelompokkan izin efektif per modul
         $directPermissions = $user->permissions->pluck('name')->all();
@@ -130,6 +133,9 @@ class UserController extends Controller
                 $groupedPermissions[$groupName] = array_values($activeInGroup);
             }
         }
+
+        $canManage = $actor->canManage($user);
+        $isSelf = $user->id === $actor->id;
 
         return Inertia::render('Users/Show', [
             'user' => [
@@ -154,28 +160,50 @@ class UserController extends Controller
             ],
             'effectivePermissions' => $groupedPermissions,
             'can' => [
-                'manageAccess' => $request->user()->can('user.manage-access'),
-                'toggleStatus' => $request->user()->can('user.toggle-status'),
-                'delete' => $request->user()->can('user.delete'),
+                'manageAccess' => $canManage && $actor->can('user.manage-access'),
+                'toggleStatus' => $canManage && ! $isSelf && $actor->can('user.toggle-status'),
+                'delete' => $canManage && ! $isSelf && $actor->can('user.delete'),
             ],
         ]);
     }
 
     public function edit(User $user, Request $request): Response
     {
-        abort_unless($request->user()->can('user.manage-access') && $request->user()->canManage($user), 403);
+        $actor = $request->user();
+        abort_unless($actor->can('user.manage-access') && $actor->canManage($user), 403);
 
-        $user->load(['pegawai.unit', 'permissions', 'unit']);
+        $user->load(['pegawai.unit', 'roles.permissions', 'permissions', 'unit']);
+        $currentRoleName = $user->roles->first()?->name ?? '';
 
         $roles = Role::with('permissions')
             ->get()
-            ->map(fn ($r) => [
+            ->filter(fn (Role $r) => $r->name === $currentRoleName || $actor->covers($r->permissions->pluck('name')->all(), $r->unit_scope))
+            ->map(fn (Role $r) => [
                 'id' => $r->id,
                 'name' => $r->name,
                 'display_name' => $r->display_name ?? $r->name,
                 'unit_scope' => $r->unit_scope,
                 'permissions' => $r->permissions->pluck('name')->all(),
-            ]);
+            ])
+            ->values();
+
+        $permissionGroups = [];
+        foreach (PermissionSeeder::PERMISSION_GROUPS as $groupName => $groupPerms) {
+            $allowed = array_values(array_filter(
+                $groupPerms,
+                fn (string $perm): bool => $actor->covers([$perm]),
+            ));
+            if ($allowed !== []) {
+                $permissionGroups[$groupName] = $allowed;
+            }
+        }
+
+        $isSelf = $user->id === $actor->id;
+        $roleLocked = $isSelf && AccessGuard::isHolder($user) && AccessGuard::others([$user->id])->isEmpty();
+        $allowedScopes = array_values(array_filter(
+            ['own', 'binaan', 'all'],
+            fn (string $scope): bool => $actor->covers([], $scope),
+        ));
 
         return Inertia::render('Users/Edit', [
             'user' => [
@@ -184,7 +212,7 @@ class UserController extends Controller
                 'email' => $user->email,
                 'is_active' => (bool) $user->is_active,
                 'foto_profile_url' => $user->foto_profile_url,
-                'role' => $user->roles->first()?->name ?? '',
+                'role' => $currentRoleName,
                 'direct_permissions' => $user->permissions->pluck('name')->all(),
                 'unit_scope_override' => $user->unit_scope_override,
                 'pegawai' => $user->pegawai ? [
@@ -199,9 +227,13 @@ class UserController extends Controller
                 ] : null,
             ],
             'roles' => $roles,
-            'permissionGroups' => PermissionSeeder::PERMISSION_GROUPS,
-            'canResetPassword' => $request->user()->can('user.reset-password'),
-            'units' => Unit::orderBy('name')->get(['id', 'name', 'type']),
+            'permissionGroups' => $permissionGroups,
+            'canResetPassword' => $actor->can('user.reset-password'),
+            'canToggleStatus' => ! $isSelf && $actor->can('user.toggle-status'),
+            'canDelete' => ! $isSelf && $actor->can('user.delete'),
+            'canEditEmail' => $isSelf || $actor->can('user.reset-password'),
+            'roleLocked' => $roleLocked,
+            'allowedScopes' => $allowedScopes,
         ]);
     }
 

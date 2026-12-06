@@ -9,6 +9,15 @@ use Illuminate\Validation\Rule;
 
 class ProfileUpdateRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge([
+                'email' => mb_strtolower(trim($this->input('email'))),
+            ]);
+        }
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -25,8 +34,10 @@ class ProfileUpdateRequest extends FormRequest
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
             'current_password' => [
-                Rule::requiredIf(fn () => $this->input('email') !== $this->user()->email),
+                'bail',
+                Rule::requiredIf(fn () => mb_strtolower((string) $this->input('email')) !== mb_strtolower((string) $this->user()->email)),
                 'nullable',
+                'string',
                 'current_password',
             ],
         ];
@@ -46,6 +57,7 @@ class ProfileUpdateRequest extends FormRequest
             'email.max' => 'Email maksimal :max karakter.',
             'email.unique' => 'Email sudah dipakai akun lain.',
             'current_password.required' => 'Sandi saat ini wajib diisi untuk mengubah email.',
+            'current_password.string' => 'Format sandi saat ini tidak valid.',
             'current_password.current_password' => 'Sandi saat ini salah.',
         ];
     }

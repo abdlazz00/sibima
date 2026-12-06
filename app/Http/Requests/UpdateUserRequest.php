@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\Role;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class UpdateUserRequest extends FormRequest
@@ -13,12 +14,22 @@ class UpdateUserRequest extends FormRequest
         return $this->user()->can('user.manage-access') && $this->user()->canManage($this->route('user'));
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge([
+                'email' => mb_strtolower(trim($this->input('email'))),
+            ]);
+        }
+    }
+
+    /** @return array<string, mixed> */
     public function rules(): array
     {
         $userId = $this->route('user')->id;
 
         return [
-            'email' => "required|email|max:255|unique:users,email,{$userId}",
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             'password' => 'nullable|string|min:8|confirmed',
             'is_active' => 'required|boolean',
             'role' => 'required|string|exists:roles,name',
@@ -39,7 +50,7 @@ class UpdateUserRequest extends FormRequest
             }
 
             // Mengganti email akun lain lalu memakai "lupa password" sama dengan mengganti kata sandinya.
-            if ($target->id !== $actor->id && $this->input('email') !== $target->email && ! $actor->can('user.reset-password')) {
+            if ($target->id !== $actor->id && mb_strtolower((string) $this->input('email')) !== mb_strtolower((string) $target->email) && ! $actor->can('user.reset-password')) {
                 $validator->errors()->add('email', 'Anda tidak berwenang mengganti email pengguna lain.');
             }
 
