@@ -12,6 +12,7 @@ use App\Repositories\Contracts\UnitRepositoryInterface;
 use App\Services\AssetService;
 use App\Services\QrCodeService;
 use App\Support\PerPage;
+use App\Support\RecordNavigator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -56,14 +57,28 @@ class AssetController extends Controller
 
         $asset->load(['category.parent', 'unit', 'currentHolder', 'photos', 'histories.user', 'histories.unit']);
 
+        $user = $request->user();
+        $activeQuery = RecordNavigator::extractQuery($request, ['search', 'category_id', 'unit_id', 'kondisi', 'urut', 'per_page']);
+        $perPage = PerPage::resolve($request);
+
         return Inertia::render('Assets/Show', [
             'asset' => $asset,
             'kondisiOptions' => Kondisi::options(),
             'can' => [
-                'update' => $request->user()->can('update', $asset),
-                'printLabel' => $request->user()->can('aset.print-label'),
+                'update' => $user->can('update', $asset),
+                'printLabel' => $user->can('aset.print-label'),
             ],
             'qr' => $this->qr->forAsset($asset),
+            'navigation' => RecordNavigator::resolve(
+                $this->assets->queryVisibleTo($user, $activeQuery),
+                $this->assets->queryVisibleTo($user, []),
+                $asset->id,
+                'assets.show',
+                'assets.index',
+                $activeQuery,
+                'nama_aset',
+                perPage: $perPage,
+            ),
         ]);
     }
 

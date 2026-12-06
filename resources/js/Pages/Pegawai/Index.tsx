@@ -8,10 +8,11 @@ import { Input } from '@/Components/ui/base/input/input';
 import { Select } from '@/Components/ui/base/select/select';
 import { Tooltip } from '@/Components/ui/base/tooltip/tooltip';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { showHref } from '@/lib/navigation';
 import { PageProps, Pegawai } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Edit01, Plus, SearchLg, Shield01, Trash01, User01, XClose } from '@untitledui/icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface UnitOption {
     id: number;
@@ -39,12 +40,33 @@ const STATUS_ITEMS = [
     { id: 'pppk', label: 'PPPK' },
 ];
 
+function readInitialPegawaiQuery(validUnitIds: Set<string>) {
+    const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+    const rawStatus = params.get('status');
+    const status: 'all' | 'pns' | 'pppk' = rawStatus === 'pns' || rawStatus === 'pppk' ? rawStatus : 'all';
+    const rawUnit = params.get('unit_id') ?? 'all';
+    const unit = rawUnit !== 'all' && validUnitIds.has(rawUnit) ? rawUnit : 'all';
+    const rawPerPage = Number(params.get('per_page'));
+    const perPage = PAGE_SIZE_OPTIONS.includes(rawPerPage) ? rawPerPage : 12;
+    const rawPage = Number(params.get('page'));
+    const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+
+    return {
+        search: params.get('search') ?? '',
+        status,
+        unit,
+        perPage,
+        page,
+    };
+}
+
 export default function Index({ pegawais, units, can }: IndexProps) {
-    const [searchQuery, setSearchQuery] = useState('');
-    const [statusFilter, setStatusFilter] = useState<'all' | 'pns' | 'pppk'>('all');
-    const [unitFilter, setUnitFilter] = useState<string>('all');
-    const [itemsPerPage, setItemsPerPage] = useState<number>(12);
-    const [currentPage, setCurrentPage] = useState(1);
+    const initialQuery = useMemo(() => readInitialPegawaiQuery(new Set(units.map((u) => String(u.id)))), [units]);
+    const [searchQuery, setSearchQuery] = useState(initialQuery.search);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'pns' | 'pppk'>(initialQuery.status);
+    const [unitFilter, setUnitFilter] = useState<string>(initialQuery.unit);
+    const [itemsPerPage, setItemsPerPage] = useState<number>(initialQuery.perPage);
+    const [currentPage, setCurrentPage] = useState(initialQuery.page);
     const [deleteModalPegawai, setDeleteModalPegawai] = useState<Pegawai | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
@@ -70,6 +92,43 @@ export default function Index({ pegawais, units, can }: IndexProps) {
         const start = (safeCurrentPage - 1) * itemsPerPage;
         return filteredPegawais.slice(start, start + itemsPerPage);
     }, [filteredPegawais, safeCurrentPage, itemsPerPage]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+
+        const params = new URLSearchParams();
+        if (searchQuery.trim() !== '') {
+            params.set('search', searchQuery.trim());
+        }
+        if (statusFilter !== 'all') {
+            params.set('status', statusFilter);
+        }
+        if (unitFilter !== 'all') {
+            params.set('unit_id', unitFilter);
+        }
+        if (itemsPerPage !== 12) {
+            params.set('per_page', String(itemsPerPage));
+        }
+        if (safeCurrentPage > 1) {
+            params.set('page', String(safeCurrentPage));
+        }
+
+        const queryString = params.toString();
+        const nextUrl = queryString ? `${window.location.pathname}?${queryString}` : window.location.pathname;
+
+        if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+            window.history.replaceState(window.history.state, '', nextUrl);
+        }
+    }, [searchQuery, statusFilter, unitFilter, itemsPerPage, safeCurrentPage]);
+
+    const pegawaiShowQuery = {
+        search: searchQuery,
+        status: statusFilter,
+        unit_id: unitFilter,
+        per_page: itemsPerPage,
+    };
 
     const hasActiveFilter = searchQuery !== '' || statusFilter !== 'all' || unitFilter !== 'all';
 
@@ -194,7 +253,7 @@ export default function Index({ pegawais, units, can }: IndexProps) {
                                 >
                                     {/* Photo Section */}
                                     <Link
-                                        href={route('pegawais.show', pegawai.id)}
+                                        href={showHref('pegawais.show', pegawai.id, pegawaiShowQuery, 12)}
                                         className="flex w-28 shrink-0 items-center justify-center bg-slate-100 p-2 outline-hidden transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 sm:w-32"
                                         aria-label={`Lihat detail ${pegawai.nama}`}
                                     >
@@ -217,7 +276,7 @@ export default function Index({ pegawais, units, can }: IndexProps) {
                                     <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
                                         <div className="border-b border-slate-100 pb-2">
                                             <h3 className="text-base font-bold leading-snug text-slate-900">
-                                                <Link href={route('pegawais.show', pegawai.id)} className="transition-colors hover:text-blue-700">
+                                                <Link href={showHref('pegawais.show', pegawai.id, pegawaiShowQuery, 12)} className="transition-colors hover:text-blue-700">
                                                     {pegawai.nama}
                                                 </Link>
                                             </h3>

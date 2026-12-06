@@ -579,3 +579,16 @@ export interface ActivityEntry {
     url: string | null;
     hasil: 'berhasil' | 'gagal' | 'keluar' | null;
 }
+
+export interface RecordNavigationItem {
+    url: string;
+    label: string;
+}
+
+export interface RecordNavigation {
+    prev: RecordNavigationItem | null;
+    next: RecordNavigationItem | null;
+    position: number;
+    total: number;
+    backUrl: string;
+}

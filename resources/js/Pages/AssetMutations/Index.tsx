@@ -8,6 +8,7 @@ import { Select } from '@/Components/ui/base/select/select';
 import { Tooltip } from '@/Components/ui/base/tooltip/tooltip';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { MUTATION_STATUS_COLOR, MUTATION_STATUS_LABEL, MUTATION_TYPE_COLOR, MUTATION_TYPE_LABEL } from '@/lib/mutasi';
+import { showHref } from '@/lib/navigation';
 import { AssetMutation, MutationStatus, MutationType, Paginated, PageProps } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { ArrowRight, Eye, Plus, SearchLg, XClose } from '@untitledui/icons';
@@ -202,7 +203,7 @@ export default function Index({ mutations, filters = {}, sortOptions, can }: Ind
                                                     size="sm"
                                                     iconLeading={Eye}
                                                     aria-label={`Lihat mutasi ${mutation.nomor_mutasi}`}
-                                                    href={route('asset-mutations.show', mutation.id)}
+                                                    href={showHref('asset-mutations.show', mutation.id, filters)}
                                                 />
                                             </Tooltip>
                                         </Table.Cell>

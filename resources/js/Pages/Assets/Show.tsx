@@ -4,7 +4,7 @@ import { Badge } from '@/Components/ui/base/badges/badges';
 import { Button } from '@/Components/ui/base/buttons/button';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR } from '@/lib/assetReport';
-import { Asset, PageProps } from '@/types';
+import { Asset, PageProps, RecordNavigation } from '@/types';
 import { Head } from '@inertiajs/react';
 import { Camera01, Edit01, Printer } from '@untitledui/icons';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ interface ShowProps extends PageProps {
     kondisiOptions: { value: string; label: string }[];
     can: { update: boolean; printLabel: boolean };
     qr: string;
+    navigation: RecordNavigation;
 }
 
 function formatRupiah(value: string | number): string {
@@ -49,7 +50,11 @@ function DetailRow({ label, value, striped }: { label: string; value: React.Reac
     );
 }
 
-export default function Show({ asset, kondisiOptions, can, qr }: ShowProps) {
+export default function Show(props: ShowProps) {
+    return <AssetShowContent key={props.asset.id} {...props} />;
+}
+
+function AssetShowContent({ asset, kondisiOptions, can, qr, navigation }: ShowProps) {
     const photos = asset.photos ?? [];
     const [activePhoto, setActivePhoto] = useState(0);
     const histories = asset.histories ?? [];
@@ -61,8 +66,9 @@ export default function Show({ asset, kondisiOptions, can, qr }: ShowProps) {
 
             <div className="space-y-6">
                 <PageHeader
-                    crumbs={[{ label: 'Data Aset', href: route('assets.index') }, { label: 'Detail Aset' }]}
+                    crumbs={[{ label: 'Data Aset', href: navigation.backUrl }, { label: 'Detail Aset' }]}
                     title={asset.nama_aset}
+                    navigation={navigation}
                     badges={
                         <>
                             <Badge type="color" size="sm" color={KONDISI_BADGE_COLOR[asset.kondisi] ?? 'gray'} className="rounded-sm">

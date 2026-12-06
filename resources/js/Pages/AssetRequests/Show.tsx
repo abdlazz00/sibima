@@ -12,7 +12,7 @@ import { Button } from '@/Components/ui/base/buttons/button';
 import { TextArea } from '@/Components/ui/base/textarea/textarea';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { REQUEST_STATUS_COLOR, REQUEST_STATUS_LABEL, REQUEST_TYPE_LABEL } from '@/lib/assetRequest';
-import { AssetRequest, PageProps, ReassignCandidate } from '@/types';
+import { AssetRequest, PageProps, ReassignCandidate, RecordNavigation } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { XClose } from '@untitledui/icons';
 import { useMemo, useState } from 'react';
@@ -31,9 +31,14 @@ interface ShowProps extends PageProps {
     can: { act: boolean; cancel: boolean; reassign: boolean; fulfill: boolean; close: boolean };
     reassignCandidates: ReassignCandidate[];
     eligibleAssets: EligibleAsset[];
+    navigation: RecordNavigation;
 }
 
-export default function Show({ auth, assetRequest: r, can, reassignCandidates, eligibleAssets }: ShowProps) {
+export default function Show(props: ShowProps) {
+    return <AssetRequestShowContent key={props.assetRequest.id} {...props} />;
+}
+
+function AssetRequestShowContent({ auth, assetRequest: r, can, reassignCandidates, eligibleAssets, navigation }: ShowProps) {
     const [showReject, setShowReject] = useState(false);
     const [showCancel, setShowCancel] = useState(false);
     const [showReassign, setShowReassign] = useState(false);
@@ -123,8 +128,9 @@ export default function Show({ auth, assetRequest: r, can, reassignCandidates, e
 
             <div className="space-y-6">
                 <PageHeader
-                    crumbs={[{ label: 'Permohonan Aset', href: route('asset-requests.index') }, { label: 'Detail' }]}
+                    crumbs={[{ label: 'Permohonan Aset', href: navigation.backUrl }, { label: 'Detail' }]}
                     title={`Permohonan #${r.nomor_permohonan}`}
+                    navigation={navigation}
                     badges={
                         <Badge type="color" size="sm" color={REQUEST_STATUS_COLOR[r.status]} className="rounded-sm">
                             {REQUEST_STATUS_LABEL[r.status]}

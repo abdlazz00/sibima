@@ -8,10 +8,12 @@ use App\Enums\Kondisi;
 use App\Http\Requests\StoreAssetReportRequest;
 use App\Models\Asset;
 use App\Models\AssetReport;
+use App\Models\User;
 use App\Services\ApprovalWorkflowService;
 use App\Services\AssetReportService;
 use App\Support\ListSort;
 use App\Support\PerPage;
+use App\Support\RecordNavigator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,23 +39,16 @@ class AssetReportController extends Controller
         Gate::authorize('viewAny', AssetReport::class);
 
         $user = $request->user();
-        $unitIds = $user->accessibleUnitIds();
-
-        $query = AssetReport::with(['asset', 'unit', 'creator', 'approvalRequest'])
-            ->when($unitIds !== null, fn (Builder $q) => $q->whereIn('unit_id', $unitIds))
-            ->when($request->status, fn (Builder $q, string $status) => $q->where('status', $status))
-            ->when($request->jenis, fn (Builder $q, string $jenis) => $q->where('jenis', $jenis))
-            ->when($request->search, fn (Builder $q, string $search) => $q->where(fn (Builder $q2) => $q2
-                ->where('nomor_laporan', 'like', "%{$search}%")
-                ->orWhereHas('asset', fn (Builder $q3) => $q3->where('nama_aset', 'like', "%{$search}%"))
-            ));
-
+        $filters = $request->only('search', 'status', 'jenis', 'urut');
         $perPage = PerPage::resolve($request);
-        $items = ListSort::apply($query, self::SORTS, $request->input('urut'))->paginate($perPage)->withQueryString();
+        $items = $this->visibleQuery($user, $filters)
+            ->with(['asset', 'unit', 'creator', 'approvalRequest'])
+            ->paginate($perPage)
+            ->withQueryString();
 
         return Inertia::render('AssetReports/Index', [
             'items' => $items,
-            'filters' => [...$request->only('search', 'status', 'jenis', 'urut'), 'per_page' => $perPage],
+            'filters' => [...$filters, 'per_page' => $perPage],
             'sortOptions' => ListSort::options(self::SORTS),
             'can' => ['create' => $user->can('create', AssetReport::class)],
         ]);
@@ -119,6 +114,8 @@ class AssetReportController extends Controller
         $approvalRequest = $assetReport->approvalRequest;
         $user = $request->user();
         $canReassign = $approvalRequest !== null && $this->workflow->canReassign($user, $approvalRequest);
+        $activeQuery = RecordNavigator::extractQuery($request, ['search', 'status', 'jenis', 'urut', 'per_page']);
+        $perPage = PerPage::resolve($request);
 
         return Inertia::render('AssetReports/Show', [
             'report' => $assetReport,
@@ -129,6 +126,37 @@ class AssetReportController extends Controller
                 'viewAsset' => $assetReport->asset !== null && $user->can('view', $assetReport->asset),
             ],
             'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates($approvalRequest->created_by) : [],
+            'navigation' => RecordNavigator::resolve(
+                $this->visibleQuery($user, $activeQuery),
+                $this->visibleQuery($user, []),
+                $assetReport->id,
+                'asset-reports.show',
+                'asset-reports.index',
+                $activeQuery,
+                'nomor_laporan',
+                '#',
+                perPage: $perPage,
+            ),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<AssetReport>
+     */
+    private function visibleQuery(User $user, array $filters): Builder
+    {
+        $unitIds = $user->accessibleUnitIds();
+
+        $query = AssetReport::query()
+            ->when($unitIds !== null, fn (Builder $q) => $q->whereIn('unit_id', $unitIds))
+            ->when($filters['status'] ?? null, fn (Builder $q, string $status) => $q->where('status', $status))
+            ->when($filters['jenis'] ?? null, fn (Builder $q, string $jenis) => $q->where('jenis', $jenis))
+            ->when($filters['search'] ?? null, fn (Builder $q, string $search) => $q->where(fn (Builder $q2) => $q2
+                ->where('nomor_laporan', 'like', "%{$search}%")
+                ->orWhereHas('asset', fn (Builder $q3) => $q3->where('nama_aset', 'like', "%{$search}%"))
+            ));
+
+        return ListSort::apply($query, self::SORTS, $filters['urut'] ?? null);
     }
 }
