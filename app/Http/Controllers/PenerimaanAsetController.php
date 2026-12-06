@@ -15,6 +15,7 @@ use App\Services\ApprovalWorkflowService;
 use App\Services\ThumbnailService;
 use App\Support\ListSort;
 use App\Support\PerPage;
+use App\Support\RecordNavigator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,37 +40,15 @@ class PenerimaanAsetController extends Controller
         Gate::authorize('viewAny', BeritaAcaraPenerimaan::class);
 
         $user = $request->user();
+        $filters = $request->only('search', 'status', 'dari', 'sampai', 'urut');
+        $query = $this->visibleQuery($user, $filters)
+            ->with(['unit', 'creator', 'items.category', 'approvalRequest']);
 
-        $query = BeritaAcaraPenerimaan::with(['unit', 'creator', 'items.category', 'approvalRequest'])
-            ->when($user->accessibleUnitIds() !== null, fn (Builder $q) => $q->whereIn('unit_id', $user->accessibleUnitIds()))
-            ->where(function (Builder $q) use ($user) {
-                $q->where('status', '!=', BeritaAcaraStatus::Draft);
-                if ($user->hasAnyPermission(['penerimaan.create', 'penerimaan.update', 'penerimaan.delete'])) {
-                    $q->orWhere(function (Builder $d) use ($user) {
-                        $d->where('status', BeritaAcaraStatus::Draft)
-                            ->where(function (Builder $owner) use ($user) {
-                                $owner->where('created_by', $user->id);
-                                if ($user->unit_id !== null) {
-                                    $owner->orWhere('unit_id', $user->unit_id);
-                                }
-                            });
-                    });
-                }
-            })
-            ->when($request->search, fn (Builder $q, $search) => $q->where(fn (Builder $q2) => $q2
-                ->where('no_berita_acara', 'like', "%{$search}%")
-                ->orWhereHas('items', fn (Builder $q3) => $q3->where('nama_aset', 'like', "%{$search}%"))
-            ))
-            ->when($request->status, fn (Builder $q, string $status) => $this->filterByStatus($q, $status))
-            ->when($request->dari, fn (Builder $q, $dari) => $q->whereDate('tanggal_penerimaan', '>=', $dari))
-            ->when($request->sampai, fn (Builder $q, $sampai) => $q->whereDate('tanggal_penerimaan', '<=', $sampai));
-
-        ListSort::apply($query, self::SORTS, $request->input('urut'));
         $perPage = PerPage::resolve($request);
 
         return Inertia::render('Penerimaan/Index', [
             'items' => $query->paginate($perPage)->withQueryString(),
-            'filters' => [...$request->only('search', 'status', 'dari', 'sampai', 'urut'), 'per_page' => $perPage],
+            'filters' => [...$filters, 'per_page' => $perPage],
             'sortOptions' => ListSort::options(self::SORTS),
             'can' => ['create' => $user->can('create', BeritaAcaraPenerimaan::class)],
         ]);
@@ -212,6 +191,8 @@ class PenerimaanAsetController extends Controller
 
         $approvalRequest = $beritaAcara->approvalRequest;
         $user = $request->user();
+        $activeQuery = RecordNavigator::extractQuery($request, ['search', 'status', 'dari', 'sampai', 'urut', 'per_page']);
+        $perPage = PerPage::resolve($request);
 
         return Inertia::render('Penerimaan/Show', [
             'beritaAcara' => $beritaAcara,
@@ -225,6 +206,17 @@ class PenerimaanAsetController extends Controller
             'reassignCandidates' => $approvalRequest !== null && $this->workflow->canReassign($user, $approvalRequest)
                 ? $this->workflow->reassignCandidates($approvalRequest->created_by)
                 : [],
+            'navigation' => RecordNavigator::resolve(
+                $this->visibleQuery($user, $activeQuery),
+                $this->visibleQuery($user, []),
+                $beritaAcara->id,
+                'penerimaan-aset.show',
+                'penerimaan-aset.index',
+                $activeQuery,
+                'no_berita_acara',
+                '#',
+                perPage: $perPage,
+            ),
         ]);
     }
 
@@ -338,6 +330,39 @@ class PenerimaanAsetController extends Controller
         if ($ba->status === BeritaAcaraStatus::Submitted && $ba->approvalRequest()->doesntExist()) {
             $this->workflow->submit($ba, 'penerimaan_aset', $user);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<BeritaAcaraPenerimaan>
+     */
+    private function visibleQuery(User $user, array $filters): Builder
+    {
+        $query = BeritaAcaraPenerimaan::query()
+            ->when($user->accessibleUnitIds() !== null, fn (Builder $q) => $q->whereIn('unit_id', $user->accessibleUnitIds()))
+            ->where(function (Builder $q) use ($user): void {
+                $q->where('status', '!=', BeritaAcaraStatus::Draft);
+                if ($user->hasAnyPermission(['penerimaan.create', 'penerimaan.update', 'penerimaan.delete'])) {
+                    $q->orWhere(function (Builder $d) use ($user): void {
+                        $d->where('status', BeritaAcaraStatus::Draft)
+                            ->where(function (Builder $owner) use ($user): void {
+                                $owner->where('created_by', $user->id);
+                                if ($user->unit_id !== null) {
+                                    $owner->orWhere('unit_id', $user->unit_id);
+                                }
+                            });
+                    });
+                }
+            })
+            ->when($filters['search'] ?? null, fn (Builder $q, string $search) => $q->where(fn (Builder $q2) => $q2
+                ->where('no_berita_acara', 'like', "%{$search}%")
+                ->orWhereHas('items', fn (Builder $q3) => $q3->where('nama_aset', 'like', "%{$search}%"))
+            ))
+            ->when($filters['status'] ?? null, fn (Builder $q, string $status) => $this->filterByStatus($q, $status))
+            ->when($filters['dari'] ?? null, fn (Builder $q, string $dari) => $q->whereDate('tanggal_penerimaan', '>=', $dari))
+            ->when($filters['sampai'] ?? null, fn (Builder $q, string $sampai) => $q->whereDate('tanggal_penerimaan', '<=', $sampai));
+
+        return ListSort::apply($query, self::SORTS, $filters['urut'] ?? null);
     }
 
     private function filterByStatus(Builder $query, string $status): void

@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Repositories\Contracts\PegawaiRepositoryInterface;
 use App\Repositories\Contracts\UnitRepositoryInterface;
 use App\Services\PegawaiService;
+use App\Support\RecordNavigator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -78,17 +79,33 @@ class PegawaiController extends Controller
                 ->values()
             : [];
 
+        $user = $request->user();
+        $rawPerPage = (int) $request->input('per_page');
+        $perPage = in_array($rawPerPage, [6, 12, 24, 48], true) ? $rawPerPage : 12;
+        $activeQuery = RecordNavigator::extractQuery($request, ['search', 'status', 'unit_id', 'per_page'], defaultPerPage: 12);
+
         return Inertia::render('Pegawai/Show', [
             'pegawai' => $pegawai,
             'roles' => $assignableRoles,
             'can' => [
-                'update' => $request->user()->can('update', $pegawai),
-                'delete' => $request->user()->can('delete', $pegawai),
+                'update' => $user->can('update', $pegawai),
+                'delete' => $user->can('delete', $pegawai),
                 'createUser' => $canCreateUser,
                 'manageAccess' => $pegawai->user !== null
-                    && $request->user()->can('user.manage-access')
-                    && $request->user()->canManage($pegawai->user),
+                    && $user->can('user.manage-access')
+                    && $user->canManage($pegawai->user),
             ],
+            'navigation' => RecordNavigator::resolve(
+                $this->pegawais->queryVisibleTo($user, $activeQuery),
+                $this->pegawais->queryVisibleTo($user, []),
+                $pegawai->id,
+                'pegawais.show',
+                'pegawais.index',
+                $activeQuery,
+                'nama',
+                perPage: $perPage,
+                defaultPerPage: 12,
+            ),
         ]);
     }
 

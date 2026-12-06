@@ -11,10 +11,12 @@ use App\Models\AssetCategory;
 use App\Models\AssetRequest;
 use App\Models\Pegawai;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\ApprovalWorkflowService;
 use App\Services\AssetRequestService;
 use App\Support\ListSort;
 use App\Support\PerPage;
+use App\Support\RecordNavigator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,32 +42,16 @@ class AssetRequestController extends Controller
         Gate::authorize('viewAny', AssetRequest::class);
 
         $user = $request->user();
-        $unitIds = $user->accessibleUnitIds();
-        $canSeeBinaan = ($user->unit?->isKecamatan() && $user->can('permohonan.fulfill'))
-            || in_array($user->resolveUnitScope(), ['binaan', 'all'], true);
-        $binaanIds = $canSeeBinaan && $user->unit_id !== null
-            ? Unit::where('parent_id', $user->unit_id)->pluck('id')->all()
-            : [];
-
-        $query = AssetRequest::with(['pegawai', 'unit', 'category', 'creator', 'approvalRequest'])
-            ->when($unitIds !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                ->whereIn('unit_id', $unitIds)
-                ->orWhere(fn (Builder $x) => $x->where('jenis', AssetRequestType::Unit)->whereIn('unit_id', $binaanIds))
-            ))
-            ->when($request->status, fn (Builder $q, string $status) => $q->where('status', $status))
-            ->when($request->jenis, fn (Builder $q, string $jenis) => $q->where('jenis', $jenis))
-            ->when($request->boolean('menunggu_pemenuhan'), fn (Builder $q) => $q->where('status', AssetRequestStatus::Approved)->whereNull('mutation_id'))
-            ->when($request->search, fn (Builder $q, string $search) => $q->where(fn (Builder $q2) => $q2
-                ->where('nomor_permohonan', 'like', "%{$search}%")
-                ->orWhere('keterangan', 'like', "%{$search}%")
-            ));
-
+        $filters = $request->only('search', 'status', 'jenis', 'menunggu_pemenuhan', 'urut');
         $perPage = PerPage::resolve($request);
-        $items = ListSort::apply($query, self::SORTS, $request->input('urut'))->paginate($perPage)->withQueryString();
+        $items = $this->visibleQuery($user, $filters)
+            ->with(['pegawai', 'unit', 'category', 'creator', 'approvalRequest'])
+            ->paginate($perPage)
+            ->withQueryString();
 
         return Inertia::render('AssetRequests/Index', [
             'items' => $items,
-            'filters' => [...$request->only('search', 'status', 'jenis', 'menunggu_pemenuhan', 'urut'), 'per_page' => $perPage],
+            'filters' => [...$filters, 'per_page' => $perPage],
             'sortOptions' => ListSort::options(self::SORTS),
             'can' => ['create' => $user->can('create', AssetRequest::class)],
         ]);
@@ -119,6 +105,8 @@ class AssetRequestController extends Controller
         $canClose = $assetRequest->status === AssetRequestStatus::Approved
             && $assetRequest->mutation_id === null
             && $this->requests->canClose($user, $assetRequest);
+        $activeQuery = RecordNavigator::extractQuery($request, ['search', 'status', 'jenis', 'menunggu_pemenuhan', 'urut', 'per_page']);
+        $perPage = PerPage::resolve($request);
 
         return Inertia::render('AssetRequests/Show', [
             'assetRequest' => $assetRequest,
@@ -140,7 +128,50 @@ class AssetRequestController extends Controller
                     'kondisi' => $a->kondisi->value,
                 ])->values()
                 : [],
+            'navigation' => RecordNavigator::resolve(
+                $this->visibleQuery($user, $activeQuery),
+                $this->visibleQuery($user, []),
+                $assetRequest->id,
+                'asset-requests.show',
+                'asset-requests.index',
+                $activeQuery,
+                'nomor_permohonan',
+                '#',
+                perPage: $perPage,
+            ),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<AssetRequest>
+     */
+    private function visibleQuery(User $user, array $filters): Builder
+    {
+        $unitIds = $user->accessibleUnitIds();
+        $canSeeBinaan = ($user->unit?->isKecamatan() && $user->can('permohonan.fulfill'))
+            || in_array($user->resolveUnitScope(), ['binaan', 'all'], true);
+        $binaanIds = $canSeeBinaan && $user->unit_id !== null
+            ? Unit::where('parent_id', $user->unit_id)->pluck('id')->all()
+            : [];
+
+        $query = AssetRequest::query()
+            ->when($unitIds !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->whereIn('unit_id', $unitIds)
+                ->orWhere(fn (Builder $x) => $x->where('jenis', AssetRequestType::Unit)->whereIn('unit_id', $binaanIds))
+            ))
+            ->when($filters['status'] ?? null, fn (Builder $q, string $status) => $q->where('status', $status))
+            ->when($filters['jenis'] ?? null, fn (Builder $q, string $jenis) => $q->where('jenis', $jenis))
+            ->when(
+                filter_var($filters['menunggu_pemenuhan'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                fn (Builder $q) => $q->where('status', AssetRequestStatus::Approved)->whereNull('mutation_id'),
+            )
+            ->when($filters['search'] ?? null, fn (Builder $q, string $search) => $q->where(fn (Builder $q2) => $q2
+                ->where('nomor_permohonan', 'like', "%{$search}%")
+                ->orWhere('keterangan', 'like', "%{$search}%")
+            ));
+
+        return ListSort::apply($query, self::SORTS, $filters['urut'] ?? null);
     }
 
     public function fulfill(FulfillPermohonanRequest $request, AssetRequest $assetRequest): RedirectResponse

@@ -14,6 +14,7 @@ use App\Services\ApprovalWorkflowService;
 use App\Services\AssetMutationService;
 use App\Support\ListSort;
 use App\Support\PerPage;
+use App\Support\RecordNavigator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -113,6 +114,8 @@ class AssetMutationController extends Controller
         $approvalRequest = $assetMutation->approvalRequest;
         $user = $request->user();
         $canReassign = $approvalRequest !== null && $this->workflow->canReassign($user, $approvalRequest);
+        $activeQuery = RecordNavigator::extractQuery($request, ['search', 'jenis', 'status', 'urut', 'per_page']);
+        $perPage = PerPage::resolve($request);
 
         return Inertia::render('AssetMutations/Show', [
             'mutation' => $assetMutation,
@@ -122,6 +125,17 @@ class AssetMutationController extends Controller
                 'reassign' => $canReassign,
             ],
             'reassignCandidates' => $canReassign ? $this->workflow->reassignCandidates($approvalRequest->created_by) : [],
+            'navigation' => RecordNavigator::resolve(
+                $this->repository->queryForUser($user, $activeQuery),
+                $this->repository->queryForUser($user, []),
+                $assetMutation->id,
+                'asset-mutations.show',
+                'asset-mutations.index',
+                $activeQuery,
+                'nomor_mutasi',
+                '#',
+                perPage: $perPage,
+            ),
         ]);
     }
 }
