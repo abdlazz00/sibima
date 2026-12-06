@@ -8,6 +8,7 @@ import { Select } from '@/Components/ui/base/select/select';
 import { Tooltip } from '@/Components/ui/base/tooltip/tooltip';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { rupiah } from '@/lib/format';
+import { showHref } from '@/lib/navigation';
 import { PENERIMAAN_STATUS_COLOR, PENERIMAAN_STATUS_LABEL, PenerimaanStatusKey, penerimaanStatus } from '@/lib/penerimaanStatus';
 import { BeritaAcaraPenerimaan, Paginated, PageProps } from '@/types';
 import { Head, router } from '@inertiajs/react';
@@ -16,7 +17,7 @@ import { FormEvent, useState } from 'react';
 
 interface IndexProps extends PageProps {
     items: Paginated<BeritaAcaraPenerimaan>;
-    filters: { search?: string; status?: string; dari?: string; sampai?: string; urut?: string };
+    filters: { search?: string; status?: string; dari?: string; sampai?: string; urut?: string; per_page?: number };
     sortOptions: { value: string; label: string }[];
     can: { create: boolean };
 }
@@ -187,7 +188,7 @@ export default function Index({ items, filters, sortOptions, can }: IndexProps) 
                                                     size="sm"
                                                     iconLeading={Eye}
                                                     aria-label={`Lihat penerimaan ${ba.no_berita_acara}`}
-                                                    href={route('penerimaan-aset.show', ba.id)}
+                                                    href={showHref('penerimaan-aset.show', ba.id, filters)}
                                                 />
                                             </Tooltip>
                                         </Table.Cell>

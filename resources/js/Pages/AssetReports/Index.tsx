@@ -8,6 +8,7 @@ import { Select } from '@/Components/ui/base/select/select';
 import { Tooltip } from '@/Components/ui/base/tooltip/tooltip';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR, KONDISI_LABEL, REPORT_STATUS_COLOR, REPORT_STATUS_LABEL, REPORT_TYPE_LABEL } from '@/lib/assetReport';
+import { showHref } from '@/lib/navigation';
 import { AssetReport, AssetReportStatus, AssetReportType, PageProps, Paginated } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { Eye, Plus, SearchLg, XClose } from '@untitledui/icons';
@@ -15,7 +16,7 @@ import { FormEvent, useState } from 'react';
 
 interface IndexProps extends PageProps {
     items: Paginated<AssetReport>;
-    filters: { search?: string; status?: string; jenis?: string; urut?: string };
+    filters: { search?: string; status?: string; jenis?: string; urut?: string; per_page?: number };
     sortOptions: { value: string; label: string }[];
     can: { create: boolean };
 }
@@ -168,7 +169,7 @@ export default function Index({ items, filters, sortOptions, can }: IndexProps) 
                                                 size="sm"
                                                 iconLeading={Eye}
                                                 aria-label={`Lihat laporan ${r.nomor_laporan}`}
-                                                href={route('asset-reports.show', r.id)}
+                                                href={showHref('asset-reports.show', r.id, filters)}
                                             />
                                         </Tooltip>
                                     </Table.Cell>

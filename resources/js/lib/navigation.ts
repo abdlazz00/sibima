@@ -1,9 +1,4 @@
-export function showHref(
-    routeName: string,
-    id: number | string,
-    query?: Record<string, string | number | boolean | null | undefined>,
-    defaultPerPage = 15,
-): string {
+export function showHref(routeName: string, id: number | string, query?: object, defaultPerPage = 15): string {
     const baseUrl = route(routeName, id);
 
     if (!query) {
@@ -13,7 +8,11 @@ export function showHref(
     const params = new URLSearchParams();
 
     for (const [key, value] of Object.entries(query)) {
-        if (key === 'page' || value === null || value === undefined || value === false) {
+        if (key === 'page' || (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')) {
+            continue;
+        }
+
+        if (value === false) {
             continue;
         }
 

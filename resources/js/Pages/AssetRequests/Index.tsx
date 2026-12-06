@@ -9,6 +9,7 @@ import { Toggle } from '@/Components/ui/base/toggle/toggle';
 import { Tooltip } from '@/Components/ui/base/tooltip/tooltip';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { REQUEST_STATUS_COLOR, REQUEST_STATUS_LABEL, REQUEST_TYPE_LABEL } from '@/lib/assetRequest';
+import { showHref } from '@/lib/navigation';
 import { AssetRequest, AssetRequestStatus, AssetRequestType, PageProps, Paginated } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { Eye, Plus, SearchLg, XClose } from '@untitledui/icons';
@@ -16,7 +17,7 @@ import { FormEvent, useState } from 'react';
 
 interface IndexProps extends PageProps {
     items: Paginated<AssetRequest>;
-    filters: { search?: string; status?: string; jenis?: string; menunggu_pemenuhan?: string; urut?: string };
+    filters: { search?: string; status?: string; jenis?: string; menunggu_pemenuhan?: string; urut?: string; per_page?: number };
     sortOptions: { value: string; label: string }[];
     can: { create: boolean };
 }
@@ -173,7 +174,7 @@ export default function Index({ items, filters, sortOptions, can }: IndexProps) 
                                                 size="sm"
                                                 iconLeading={Eye}
                                                 aria-label={`Lihat permohonan ${r.nomor_permohonan}`}
-                                                href={route('asset-requests.show', r.id)}
+                                                href={showHref('asset-requests.show', r.id, filters)}
                                             />
                                         </Tooltip>
                                     </Table.Cell>

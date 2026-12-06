@@ -10,6 +10,7 @@ import PageHeader from '@/Components/PageHeader';
 import PrintLabelModal from '@/Components/PrintLabelModal';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { KONDISI_BADGE_COLOR } from '@/lib/assetReport';
+import { showHref } from '@/lib/navigation';
 import { Asset, AssetCategory, Paginated, PageProps } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Edit01, Eye, Plus, Printer, SearchLg, XClose } from '@untitledui/icons';
@@ -298,7 +299,7 @@ export default function Index({ assets, filters, categories, units, kondisiOptio
                                     </Table.Cell>
                                     <Table.Cell>
                                         <Link
-                                            href={route('assets.show', asset.id)}
+                                            href={showHref('assets.show', asset.id, filters)}
                                             className="block max-w-[260px] truncate text-sm font-semibold text-slate-900 hover:text-blue-700"
                                         >
                                             {asset.nama_aset}
@@ -327,7 +328,7 @@ export default function Index({ assets, filters, categories, units, kondisiOptio
                                                     size="sm"
                                                     iconLeading={Eye}
                                                     aria-label="Lihat detail"
-                                                    href={route('assets.show', asset.id)}
+                                                    href={showHref('assets.show', asset.id, filters)}
                                                 />
                                             </Tooltip>
                                             {can.update && (
