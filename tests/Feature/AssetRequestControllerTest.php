@@ -66,7 +66,7 @@ it('refuses crafted or unauthorised submissions', function () {
         $this->actingAs($this->$who)->get(route('asset-requests.create'))->assertForbidden();
     }
 
-    $unitlessRole = \App\Models\Role::create(['name' => 'pemohon_tanpa_unit', 'guard_name' => 'web', 'unit_scope' => 'own']);
+    $unitlessRole = App\Models\Role::create(['name' => 'pemohon_tanpa_unit', 'guard_name' => 'web', 'unit_scope' => 'own']);
     $unitlessRole->givePermissionTo('permohonan.create');
     $unitlessOwn = userWithRole('pemohon_tanpa_unit');
     $this->actingAs($unitlessOwn)->get(route('asset-requests.create'))->assertForbidden();
@@ -220,4 +220,3 @@ test('user dengan role kustom dan permission permohonan.create dapat membuat per
     $response->assertRedirect();
     $this->assertDatabaseHas('asset_requests', ['unit_id' => $unit->id, 'jumlah' => 2]);
 });
-

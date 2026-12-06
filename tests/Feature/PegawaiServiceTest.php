@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\Asset;
 use App\Models\Pegawai;
 use App\Services\PegawaiService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     Storage::fake('public');
@@ -80,10 +82,10 @@ it('updates unit_id and syncs linked user unit_id when pegawai holds no assets',
 it('blocks moving pegawai unit_id when pegawai still holds an asset', function () {
     $kasubag = userWithRole('kasubag');
     $pegawai = $this->service->create(($this->data)(['unit_id' => $this->kel->id]), null, $kasubag);
-    \App\Models\Asset::factory()->create(['unit_id' => $this->kel->id, 'current_holder_id' => $pegawai->id]);
+    Asset::factory()->create(['unit_id' => $this->kel->id, 'current_holder_id' => $pegawai->id]);
 
     expect(fn () => $this->service->update($pegawai->fresh(), ($this->data)(['unit_id' => $this->kec->id]), null))
-        ->toThrow(\Illuminate\Validation\ValidationException::class);
+        ->toThrow(ValidationException::class);
 
     expect($pegawai->refresh()->unit_id)->toBe($this->kel->id);
 });

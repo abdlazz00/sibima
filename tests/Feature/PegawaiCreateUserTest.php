@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Pegawai;
+use App\Models\Unit;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 
@@ -94,7 +95,7 @@ it('rejects mismatched password_confirmation when creating pegawai login', funct
 });
 
 it('lets a unit-scoped user with pegawai.create-user assign a covered role even when held in another unit', function () {
-    $kec = \App\Models\Unit::findOrFail($this->kel->parent_id);
+    $kec = Unit::findOrFail($this->kel->parent_id);
     $kelB = makeKelurahan($kec, 'Kelurahan Lain');
     userWithRole('admin_kelurahan', $kelB);
 
@@ -114,4 +115,3 @@ it('lets a unit-scoped user with pegawai.create-user assign a covered role even 
     $created = User::where('email', 'unitscoped@simaset.test')->firstOrFail();
     expect($created->email_verified_at)->not->toBeNull();
 });
-
