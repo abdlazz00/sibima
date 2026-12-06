@@ -80,7 +80,6 @@ class AssetReportExcel
                 ? $request?->actions->where('action', ApprovalActionType::Approve)->max('created_at')
                 : null;
 
-            // nilai dihitung sekali per aset di tiap total, sama seperti AssetReportRecapService (DDR-10)
             if (! isset($seenAll[$r->asset_id])) {
                 $seenAll[$r->asset_id] = true;
                 $all['perolehan'] += $perolehan;

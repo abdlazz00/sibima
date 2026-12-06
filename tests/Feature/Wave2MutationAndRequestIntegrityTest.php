@@ -105,7 +105,7 @@ it('re-validates target_holder_id existence and unit membership in AssetMutation
         ->toThrow(InvalidArgumentException::class);
 });
 
-it('uses a clean fallback string in Pengembalian history when previous holder was deleted', function () {
+it('omits the holder from the Pengembalian history when the previous holder was deleted', function () {
     $holder = Pegawai::factory()->create(['unit_id' => $this->kec->id, 'nama' => 'Pegawai Lama']);
     $asset = Asset::factory()->create([
         'unit_id' => $this->kec->id,
@@ -128,7 +128,7 @@ it('uses a clean fallback string in Pengembalian history when previous holder wa
     app(AssetMutationEffect::class)->apply($mutation->fresh());
 
     $history = $asset->histories()->latest('id')->firstOrFail();
-    expect($history->keterangan)->toContain('pegawai (terhapus)');
+    expect($history->keterangan)->toContain('Dikembalikan ke inventaris')->not->toContain('terhapus');
 });
 
 it('excludes and rejects assets held by employees when fulfilling a Unit request (H9)', function () {

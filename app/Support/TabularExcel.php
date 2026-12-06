@@ -39,7 +39,6 @@ final class TabularExcel
 
                 $sheet->setCellValueExplicit($cell, $value, DataType::TYPE_STRING);
 
-                // nilai tetap literal agar round-trip impor utuh; quotePrefix mencegah Excel menganggapnya formula (DDR-11)
                 if (preg_match('/^[\t\r\n ]*[=+\-@]|^[\t\r]/', $value) === 1) {
                     $sheet->getStyle($cell)->setQuotePrefix(true);
                 }

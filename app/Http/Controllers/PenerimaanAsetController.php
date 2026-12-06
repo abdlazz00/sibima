@@ -97,7 +97,7 @@ class PenerimaanAsetController extends Controller
                     'created_by' => $user->id,
                 ]);
 
-                $storedPaths = $this->syncItemsAndDocuments($ba, $data, $request);
+                $this->syncItemsAndDocuments($ba, $data, $request, $storedPaths);
                 $this->submitIfRequested($ba, $user);
 
                 return $ba;
@@ -148,7 +148,7 @@ class PenerimaanAsetController extends Controller
                 $locked->items()->delete();
 
                 $pathsToDelete = $this->removeDocumentRecords($locked, $data['hapus_dokumen'] ?? []);
-                $storedPaths = $this->syncItemsAndDocuments($locked, $data, $request);
+                $this->syncItemsAndDocuments($locked, $data, $request, $storedPaths);
                 $this->submitIfRequested($locked, $request->user());
 
                 return true;
@@ -273,14 +273,17 @@ class PenerimaanAsetController extends Controller
         ];
     }
 
-    /** @return list<string> */
-    private function syncItemsAndDocuments(BeritaAcaraPenerimaan $ba, array $data, Request $request): array
+    /**
+     * Path dikumpulkan lewat referensi agar pemanggil tetap bisa membersihkan berkas yang sudah tersimpan bila loop gagal di tengah.
+     *
+     * @param  list<string>  $storedPaths
+     */
+    private function syncItemsAndDocuments(BeritaAcaraPenerimaan $ba, array $data, Request $request, array &$storedPaths): void
     {
         foreach ($data['items'] as $item) {
             $ba->items()->create($item);
         }
 
-        $storedPaths = [];
         $thumbnails = app(ThumbnailService::class);
 
         foreach ($request->file('dokumen', []) as $file) {
@@ -293,8 +296,6 @@ class PenerimaanAsetController extends Controller
 
             $ba->photos()->create(['path' => $path]);
         }
-
-        return $storedPaths;
     }
 
     /**

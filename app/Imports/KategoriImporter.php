@@ -48,7 +48,6 @@ class KategoriImporter extends Importer
 
         $parent = $this->parent($kategori);
 
-        // kategori utama yang belum ada akan dibuat bersama subkategori pertamanya, jadi baris induk-saja sesudahnya duplikat
         if ($parent === null && $sub !== '') {
             $this->seen[mb_strtolower($kategori).'|'] = true;
         }

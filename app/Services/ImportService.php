@@ -121,7 +121,6 @@ class ImportService
             fclose($out);
         }
 
-        // berkas mentah tidak diperlukan lagi: commit hanya membaca berkas hasil
         $disk->delete($batch->path);
 
         if ($done === 0) {
@@ -223,7 +222,6 @@ class ImportService
             fclose($out);
         }
 
-        // hasil akhir (termasuk kegagalan fase commit) menggantikan hasil pratinjau secara atomik
         rename($tmp, $disk->path($batch->path_hasil));
 
         $batch->update([
@@ -291,7 +289,11 @@ class ImportService
         return TabularExcel::build([...$headers, 'Alasan'], $rows);
     }
 
-    /** Batch siap yang tak dikonfirmasi melewati masa simpan: berkas dihapus, status kedaluwarsa. */
+    /**
+     * Batch siap yang tak dikonfirmasi melewati masa simpan: berkas dihapus, status kedaluwarsa.
+     * Berkas batch selesai/gagal yang lewat masa simpan ikut dibersihkan; `path` dikosongkan sebagai penanda sudah dibersihkan.
+     * Klaim status dilakukan atomik sebelum berkas dihapus agar batch yang baru dikonfirmasi tidak kehilangan berkasnya.
+     */
     public function prune(): int
     {
         $disk = Storage::disk('local');
@@ -299,7 +301,6 @@ class ImportService
         $expired = 0;
 
         foreach (ImportBatch::where('status', ImportBatch::SIAP)->where('created_at', '<', $cutoff)->get() as $batch) {
-            // klaim atomik dulu: batch yang baru dikonfirmasi (memproses) tidak boleh kehilangan berkasnya
             $claimed = ImportBatch::whereKey($batch->id)->where('status', ImportBatch::SIAP)
                 ->update(['status' => ImportBatch::KEDALUWARSA, 'path_hasil' => null]);
 
@@ -310,11 +311,16 @@ class ImportService
         }
 
         $finished = ImportBatch::whereIn('status', [ImportBatch::SELESAI, ImportBatch::GAGAL])
-            ->where('created_at', '<', $cutoff)->whereNotNull('path_hasil')->get();
+            ->where('created_at', '<', $cutoff)->where('path', '!=', '')->get();
 
         foreach ($finished as $batch) {
-            $disk->delete(array_filter([$batch->path, $batch->path_hasil]));
-            $batch->update(['path_hasil' => null]);
+            $disk->delete(array_filter([
+                $batch->path,
+                $batch->path_hasil,
+                "imports/{$batch->id}-hasil.jsonl",
+                "imports/{$batch->id}-hasil.jsonl.tmp",
+            ]));
+            $batch->update(['path' => '', 'path_hasil' => null]);
         }
 
         return $expired;

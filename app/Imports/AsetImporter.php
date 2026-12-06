@@ -85,7 +85,6 @@ class AsetImporter extends Importer
 
         $register = $this->register($row, $errors);
 
-        // cakupan unit diperiksa sebelum cek duplikat global agar keberadaan aset unit lain tidak bocor (DDR-12)
         $unitErrors = [];
         $unitId = $this->unit($this->cell($row, 'Unit'), $unitErrors);
 
@@ -266,7 +265,6 @@ class AsetImporter extends Importer
                 return null;
             }
 
-            // angka 1900-2100 utuh hampir pasti tahun yang diketik, bukan serial tanggal (akan jadi tahun 1905)
             if ((int) $value == $value && $value >= 1900 && $value <= 2100) {
                 return null;
             }

@@ -32,7 +32,7 @@ class AssetMutationEffect implements WorkflowEffect
                 throw new InvalidArgumentException('Mutasi ini sudah diproses dan tidak lagi menunggu persetujuan.');
             }
 
-            $locked->load(['items', 'originUnit', 'destinationUnit']);
+            $locked->load(['items.originHolder', 'originUnit', 'destinationUnit']);
 
             $assets = Asset::whereIn('id', $locked->items->pluck('asset_id'))
                 ->with('currentHolder')
@@ -72,7 +72,7 @@ class AssetMutationEffect implements WorkflowEffect
             foreach ($locked->items as $item) {
                 $asset = $assets->get($item->asset_id);
                 $returned = $locked->jenis_mutasi === MutationType::Pengembalian;
-                $previousHolder = $asset->currentHolder?->nama ?? 'pegawai (terhapus)';
+                $previousHolder = $item->originHolder?->nama ?? $asset->currentHolder?->nama;
 
                 $asset->update([
                     'unit_id' => $locked->destination_unit_id,
@@ -88,7 +88,7 @@ class AssetMutationEffect implements WorkflowEffect
                     'kondisi' => $asset->kondisi,
                     'user_id' => auth()->id() ?? $locked->created_by,
                     'keterangan' => $returned
-                        ? "Dikembalikan oleh {$previousHolder} ke inventaris {$locked->destinationUnit->name}, No. {$locked->nomor_mutasi}. ".($item->catatan ?? '')
+                        ? 'Dikembalikan '.($previousHolder !== null ? "oleh {$previousHolder} " : '')."ke inventaris {$locked->destinationUnit->name}, No. {$locked->nomor_mutasi}. ".($item->catatan ?? '')
                         : "Mutasi {$locked->jenis_mutasi->label()} ({$locked->originUnit->name} -> {$locked->destinationUnit->name}) No. {$locked->nomor_mutasi}. ".($item->catatan ?? ''),
                 ]);
             }

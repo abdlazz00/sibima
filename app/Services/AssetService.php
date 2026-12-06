@@ -75,7 +75,7 @@ class AssetService
                     'nomor_register' => $nomorRegister,
                 ]);
 
-                $storedPaths = $this->storePhotos($asset, $photos);
+                $this->storePhotos($asset, $photos, $storedPaths);
 
                 $asset->histories()->create([
                     'event' => 'dibuat',
@@ -115,7 +115,7 @@ class AssetService
                 }
 
                 $this->assets->update($locked, $attributes);
-                $storedPaths = $this->storePhotos($locked, $photos);
+                $this->storePhotos($locked, $photos, $storedPaths);
                 $asset->setRawAttributes($locked->getAttributes());
 
                 return $locked;
@@ -135,12 +135,13 @@ class AssetService
     }
 
     /**
+     * Path dikumpulkan lewat referensi agar pemanggil tetap bisa membersihkan berkas yang sudah tersimpan bila loop gagal di tengah.
+     *
      * @param  list<UploadedFile>  $photos
-     * @return list<string>
+     * @param  list<string>  $storedPaths
      */
-    private function storePhotos(Asset $asset, array $photos): array
+    private function storePhotos(Asset $asset, array $photos, array &$storedPaths): void
     {
-        $storedPaths = [];
         $thumbnails = app(ThumbnailService::class);
 
         foreach ($photos as $photo) {
@@ -149,8 +150,6 @@ class AssetService
             $thumbnails->generate($path);
             $asset->photos()->create(['path' => $path]);
         }
-
-        return $storedPaths;
     }
 
     /** @param  list<string>  $paths */

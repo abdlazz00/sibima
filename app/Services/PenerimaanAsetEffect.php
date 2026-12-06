@@ -44,7 +44,6 @@ class PenerimaanAsetEffect implements WorkflowEffect
                     );
                 }
 
-                // 1. Resolve single kode_barang for this entire item line
                 $kodeBarang = $this->assets->findExistingKodeBarang($item->category_id, $item->nama_aset);
 
                 if ($kodeBarang === null) {
@@ -55,7 +54,6 @@ class PenerimaanAsetEffect implements WorkflowEffect
                     $kodeBarang = $category->code.'.'.str_pad((string) $suffix, 3, '0', STR_PAD_LEFT);
                 }
 
-                // 2. Reserve contiguous starting register numbers atomically
                 $startRegister = DocumentSequence::reserve(
                     "asset_register:{$kodeBarang}",
                     (int) $item->jumlah_unit,
@@ -64,7 +62,6 @@ class PenerimaanAsetEffect implements WorkflowEffect
 
                 $assetIds = [];
 
-                // 3. Create each physical unit with SAME kode_barang and INCREMENTAL nomor_register
                 for ($i = 0; $i < $item->jumlah_unit; $i++) {
                     do {
                         $noDokumenSeq++;
