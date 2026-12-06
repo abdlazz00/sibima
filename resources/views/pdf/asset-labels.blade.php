@@ -16,7 +16,7 @@
         table.sheet {
             width: 100%;
             border-collapse: separate;
-            border-spacing: 2mm 2.5mm;
+            border-spacing: 2mm 2mm;
             page-break-inside: auto;
         }
         table.sheet tr {
@@ -58,7 +58,7 @@
             text-align: center;
             vertical-align: middle;
             border-right: 0.35mm solid #000;
-            padding: 0.8mm 0.6mm;
+            padding: 0.5mm 0.5mm;
         }
         .logo-col img {
             height: {{ $dims['logo_height'] }}mm;
@@ -67,7 +67,7 @@
             margin: 0 auto;
         }
         .brand-text {
-            margin-top: 0.8mm;
+            margin-top: 0.6mm;
             font-size: {{ $dims['brand_font'] }}pt;
             font-weight: bold;
             letter-spacing: 0.4pt;
@@ -105,7 +105,7 @@
         .info-table tr.body-tr td.body-row {
             height: {{ $dims['body_height'] }}mm;
             vertical-align: middle;
-            padding: 0.5mm 1.2mm;
+            padding: 0.3mm 1.2mm;
         }
 
         table.kv-table {
@@ -115,9 +115,9 @@
         }
         table.kv-table td {
             font-size: {{ $dims['body_font'] }}pt;
-            line-height: 1.28;
+            line-height: 1.22;
             vertical-align: top;
-            padding: 0.3mm 0;
+            padding: {{ $dims['kv_pad'] }}mm 0;
             border: none;
         }
         table.kv-table td.kv-label {

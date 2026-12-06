@@ -11,8 +11,8 @@ interface PrintLabelModalProps {
 }
 
 const SIZE_OPTIONS: { value: LabelSize; label: string; description: string }[] = [
-    { value: 'kecil', label: 'Kecil', description: '88 x 28 mm — cocok untuk aset ukuran kecil/sedang (2 label/baris)' },
-    { value: 'besar', label: 'Besar', description: '94 x 38 mm — area teks lebih leluasa untuk inventaris besar (2 label/baris)' },
+    { value: 'kecil', label: 'Kecil', description: '80 x 20 mm — ringkas untuk aset ukuran kecil/sedang (2 label/baris)' },
+    { value: 'besar', label: 'Besar', description: '94 x 25 mm — area teks lebih leluasa untuk inventaris besar (2 label/baris)' },
 ];
 
 export default function PrintLabelModal({ assetIds, onClose }: PrintLabelModalProps) {

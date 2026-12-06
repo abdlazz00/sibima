@@ -189,10 +189,10 @@ it('renders the 3-column label layout with logo, SIBIMA text, header, nilai pero
 })->with(['kecil', 'besar']);
 
 it('uses updated 3-column label dimensions and keeps embedded logo compact', function () {
-    expect(AssetLabelService::SIZES['kecil']['width'])->toBe(88)
-        ->and(AssetLabelService::SIZES['kecil']['height'])->toBe(28)
+    expect(AssetLabelService::SIZES['kecil']['width'])->toBe(80)
+        ->and(AssetLabelService::SIZES['kecil']['height'])->toBe(20)
         ->and(AssetLabelService::SIZES['besar']['width'])->toBe(94)
-        ->and(AssetLabelService::SIZES['besar']['height'])->toBe(38);
+        ->and(AssetLabelService::SIZES['besar']['height'])->toBe(25);
 
     $html = app(AssetLabelService::class)->html(collect([$this->own]), 'kecil');
     preg_match_all('/data:image\/png;base64,([A-Za-z0-9+\/=]+)/', $html, $matches);
